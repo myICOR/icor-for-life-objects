@@ -2,6 +2,16 @@
 
 All notable changes to ICOR Objects. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] - 2026-11-30
+
+### Added
+- Videos have their own folder: a video that lands in the top folder goes to `10 Files/Videos`, no longer to `10 Files/Images`. A new video or document that lands among your images, where Obsidian puts what you paste, moves to its own folder; files already there are left alone. Links follow.
+- The `files` map in the schema says which extension goes in which folder of `10 Files`; the plugin follows it, and a schema without one gets the same four folders.
+- A new type, `video`: a note in `04 Notes/Videos` for a video you keep, pointing at its file, like a document for a PDF.
+
+### Changed
+- The setting "Keep the top folder clear" is now "Keep files where they belong".
+
 ## [1.0.1] - 2026-11-30
 
 ### Changed

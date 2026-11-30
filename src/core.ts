@@ -33,6 +33,8 @@ export interface Schema {
   stages?: Record<string, { label: string; color?: string; folders: string[]; about?: string }>;
   my_life: string[];
   worlds?: { inner: string; outer: string };
+  /** which file goes in which folder of the files folder, by extension: folder → its extensions (2026-11-30) */
+  files?: Record<string, { what?: string; extensions?: string[] } | string>;
   types: Record<string, TypeSpec>;
 }
 
@@ -573,9 +575,31 @@ export function removeObjectsView(text: string, type: string): string {
 
 /** Files that belong in the top folder: the folder's own pages. Dot files and folders stay too. */
 export const TOP_KEEP = new Set(['readme.md', 'agents.md', 'aboutme.md', 'claude.md', 'license.md', 'security.md']);
-const IMAGE = /^(png|jpe?g|gif|webp|heic|heif|avif|svg|bmp|tiff?|mp4|mov|m4v|webm)$/i;
-const AUDIO = /^(mp3|m4a|wav|aac|flac|ogg|opus|aiff?|caf)$/i;
-const DOCUMENT = /^(pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|pages|numbers|key|epub|txt|csv)$/i;
+/** The folders of the files folder and their extensions, when the schema has no `files` map (one from before videos had
+ *  their own folder, 2026-11-30). */
+export const DEFAULT_FILES: Record<string, string[]> = {
+  Images: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'heif', 'avif', 'svg', 'bmp', 'tif', 'tiff'],
+  Videos: ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi'],
+  Audio: ['mp3', 'm4a', 'wav', 'aac', 'flac', 'ogg', 'opus', 'aif', 'aiff', 'caf'],
+  Documents: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'rtf', 'pages', 'numbers', 'key', 'epub', 'txt', 'csv'],
+};
+
+/** folder → extensions, from the schema's `files` map or the default. */
+export function fileKinds(s: Pick<Schema, 'files'>): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(s.files ?? {})) {
+    if (v && typeof v === 'object' && Array.isArray(v.extensions)) out[k] = v.extensions.map((e) => e.toLowerCase());
+  }
+  return Object.keys(out).length ? out : DEFAULT_FILES;
+}
+
+/** The folder of the files folder a file name belongs in (Images, Videos, Audio, Documents), or null. */
+export function kindOf(name: string, s: Pick<Schema, 'files'>): string | null {
+  const ext = name.includes('.') ? (name.split('.').pop() ?? '').toLowerCase() : '';
+  if (!ext) return null;
+  for (const [k, exts] of Object.entries(fileKinds(s))) if (exts.includes(ext)) return k;
+  return null;
+}
 
 /** The folders that take stray files, found in the schema by name: the Inbox and Files (Assets before the Workbench layout). */
 export function strayRooms(s: Pick<Schema, 'folders' | 'rooms'>): { inbox: string | null; assets: string | null } {
@@ -583,17 +607,30 @@ export function strayRooms(s: Pick<Schema, 'folders' | 'rooms'>): { inbox: strin
   return { inbox: names.find((n) => /\binbox\b/i.test(n)) ?? null, assets: names.find((n) => /\b(files|assets)\b/i.test(n)) ?? null };
 }
 
-/** Where a file found in the top folder belongs: pictures and videos in Assets/Images, sound in Assets/Audio, PDFs and
- *  office files in Assets/Documents, everything else (notes too) in the Inbox. Null: it stays (the folder's own pages,
- *  dot files, or a vault without those rooms). */
-export function homeFor(name: string, s: Pick<Schema, 'folders' | 'rooms'>): string | null {
+/** Where a file found in the top folder belongs: pictures in Files/Images, videos in Files/Videos, sound in Files/Audio,
+ *  PDFs and office files in Files/Documents (the schema's `files` map says which extension goes where), everything
+ *  else (notes too) in the Inbox. Null: it stays (the folder's own pages, dot files, or a vault without those rooms). */
+export function homeFor(name: string, s: Pick<Schema, 'folders' | 'rooms' | 'files'>): string | null {
   if (!name || name.startsWith('.') || TOP_KEEP.has(name.toLowerCase())) return null;
   const { inbox, assets } = strayRooms(s);
-  const ext = name.includes('.') ? (name.split('.').pop() ?? '') : '';
-  if (assets && IMAGE.test(ext)) return `${assets}/Images`;
-  if (assets && AUDIO.test(ext)) return `${assets}/Audio`;
-  if (assets && DOCUMENT.test(ext)) return `${assets}/Documents`;
+  const kind = kindOf(name, s);
+  if (assets && kind) return `${assets}/${kind}`;
   return inbox;
+}
+
+/** Where a file at `path` should be instead, or null when it is fine where it is: a file in the top folder goes to its
+ *  room (homeFor); a file right inside one folder of the files folder that belongs in another (a video Obsidian put in
+ *  Images, the attachment folder) goes to that one. Deeper folders (Images/Handwriting) are left alone. */
+export function placeFor(path: string, s: Pick<Schema, 'folders' | 'rooms' | 'files'>): string | null {
+  const parts = path.split('/');
+  const name = parts[parts.length - 1] ?? '';
+  if (parts.length === 1) return homeFor(name, s);
+  const { assets } = strayRooms(s);
+  if (!assets || parts.length !== 3 || parts[0] !== assets || name.startsWith('.')) return null;
+  const kinds = fileKinds(s);
+  if (!(parts[1] in kinds)) return null;
+  const kind = kindOf(name, s);
+  return kind && kind !== parts[1] ? `${assets}/${kind}` : null;
 }
 
 /** The type a view of a base is named after: its plural (People, Key Elements), its label or its id, any case. */

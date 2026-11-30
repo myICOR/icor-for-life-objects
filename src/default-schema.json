@@ -17,8 +17,76 @@
     "07 Planner": "tasks synced from your task apps by the Planner plugin",
     "08 Workbench": "work in progress: one dated folder per piece of work, anything goes inside; finished work moves to Done/",
     "09 AI": "your AI's own folder: how it works here (Skills/), what it learned (Memory.md), what it did (Log/) and the weekly reviews (Reviews/)",
-    "10 Files": "files only (Images/, Audio/, Documents/), embedded from notes",
+    "10 Files": "files only (Images/, Videos/, Audio/, Documents/, by extension as `files` says), embedded from notes",
     "11 Databases": "Objects.base (every object, a view per type), and data too large or row-shaped for notes; no notes"
+  },
+  "files": {
+    "$comment": "Where a file goes inside 10 Files, by its extension. An AI, the guard (_System/Tools/guard-paths.py) and the ICOR Objects plugin all follow this map; a file whose extension is not here goes to 01 Inbox.",
+    "Images": {
+      "what": "pictures, screenshots, photos, drawings",
+      "extensions": [
+        "png",
+        "jpg",
+        "jpeg",
+        "gif",
+        "webp",
+        "heic",
+        "heif",
+        "avif",
+        "svg",
+        "bmp",
+        "tif",
+        "tiff"
+      ]
+    },
+    "Videos": {
+      "what": "screen recordings, clips you filmed, recordings of calls and talks",
+      "extensions": [
+        "mp4",
+        "mov",
+        "m4v",
+        "webm",
+        "mkv",
+        "avi"
+      ]
+    },
+    "Audio": {
+      "what": "voice memos, recordings, sounds",
+      "extensions": [
+        "mp3",
+        "m4a",
+        "wav",
+        "aac",
+        "flac",
+        "ogg",
+        "opus",
+        "aif",
+        "aiff",
+        "caf"
+      ]
+    },
+    "Documents": {
+      "what": "PDFs, office files, e-books, spreadsheets you keep",
+      "extensions": [
+        "pdf",
+        "doc",
+        "docx",
+        "xls",
+        "xlsx",
+        "ppt",
+        "pptx",
+        "odt",
+        "ods",
+        "odp",
+        "rtf",
+        "pages",
+        "numbers",
+        "key",
+        "epub",
+        "txt",
+        "csv"
+      ]
+    }
   },
   "stages": {
     "input": {
@@ -187,6 +255,64 @@
         },
         "companies": {
           "to": "company",
+          "many": true
+        }
+      }
+    },
+    "video": {
+      "label": "Video",
+      "description": "A video you keep: a screen recording, a clip you filmed, a recording of a call or a talk. The file lives in 10 Files/Videos; this note says what it is, when it was recorded and who and what it is about, and links to the file in source_file. A video someone else published (a YouTube video, a course lesson) is a source in 06 Sources instead.",
+      "folder": "04 Notes/Videos",
+      "template": "video.md",
+      "icon": "film",
+      "owner": "you",
+      "required": [
+        "video_type",
+        "source_file"
+      ],
+      "fields": [
+        "created",
+        "video_type",
+        "source_file",
+        "recorded_on",
+        "duration",
+        "preview_image",
+        "people",
+        "companies",
+        "projects",
+        "key_elements",
+        "topics",
+        "tags"
+      ],
+      "values": {
+        "video_type": [
+          "screen-recording",
+          "clip",
+          "call",
+          "talk",
+          "tutorial",
+          "other"
+        ]
+      },
+      "links": {
+        "people": {
+          "to": "person",
+          "many": true
+        },
+        "companies": {
+          "to": "company",
+          "many": true
+        },
+        "projects": {
+          "to": "project",
+          "many": true
+        },
+        "key_elements": {
+          "to": "key-element",
+          "many": true
+        },
+        "topics": {
+          "to": "topic",
           "many": true
         }
       }

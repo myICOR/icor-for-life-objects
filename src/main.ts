@@ -374,8 +374,8 @@ class ObjectsSettings extends PluginSettingTab {
     text('Templates folder', 'One template per type.', 'templatesFolder');
     text('Daily notes folder', 'Where your daily notes are; the Connections panel shows such a note as the day\'s page.', 'dailyFolder');
     text('Skills folder', 'The skills AI tools use in this folder.', 'skillsFolder');
-    new Setting(containerEl).setName('Keep the top folder clear')
-      .setDesc('A file that lands in the top folder of your vault (a screenshot, a download, a note an AI wrote there) goes where it belongs: pictures, videos, sound and documents to the assets folder, everything else to the inbox. Links to it follow. The folder\'s own pages stay.')
+    new Setting(containerEl).setName('Keep files where they belong')
+      .setDesc('A file that lands in the top folder of your vault (a screenshot, a download, a note an AI wrote there) goes where it belongs: pictures, videos, sound and documents to their folders in Files, everything else to the inbox. A new video or document that lands among your images, where Obsidian puts what you paste, moves to its own folder. Links to it follow. The folder\'s own pages stay.')
       .addToggle((t) => t.setValue(o.keepTopClear).onChange(async (v) => { o.keepTopClear = v; await this.plugin.save(); }));
     new Setting(containerEl).setName('Keep skill copies for AI tools').setDesc('Copies the skills to .agents/skills and .claude/skills on this computer, where AI tools look for them.')
       .addToggle((t) => t.setValue(o.keepSkillCopies).onChange(async (v) => { o.keepSkillCopies = v; await this.plugin.save(); }));

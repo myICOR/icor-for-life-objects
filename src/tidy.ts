@@ -1,10 +1,12 @@
 import { Notice, TAbstractFile, TFile, TFolder, normalizePath } from 'obsidian';
 import type ObjectsPlugin from './main';
-import { homeFor } from './core';
+import { placeFor } from './core';
 
-/** The top folder stays clear. A file that lands there (from you, an app or an AI agent) goes to its room through
- *  Obsidian's own file manager, so every link to it follows: pictures, videos, sound and documents into Assets, notes
- *  and anything else into the Inbox. Once at start-up for what came while Obsidian was closed, then as files arrive.
+/** Files stay where they belong. A file that lands in the top folder (from you, an app or an AI agent) goes to its room
+ *  through Obsidian's own file manager, so every link to it follows: pictures, videos, sound and documents into their
+ *  folders of Files, notes and anything else into the Inbox; once at start-up for what came while Obsidian was closed,
+ *  then as files arrive. A new file that lands in the wrong folder of Files (a video pasted into a note, which Obsidian
+ *  puts in its attachment folder, Images) moves to its own folder as it arrives; files already there are left alone.
  *  The folder's own pages (README, AGENTS, LICENSE, SECURITY, CLAUDE) and dot files stay. */
 export class TopFolderGuard {
   private queue = new Set<TFile>();
@@ -23,8 +25,8 @@ export class TopFolderGuard {
   }
 
   private seen(f: TAbstractFile) {
-    if (!this.plugin.options.keepTopClear || !(f instanceof TFile) || f.parent?.path !== '/') return;
-    if (!homeFor(f.name, this.plugin.store.schema)) return;
+    if (!this.plugin.options.keepTopClear || !(f instanceof TFile)) return;
+    if (!placeFor(f.path, this.plugin.store.schema)) return;
     this.queue.add(f);
     // a moment's grace: an app may still be writing the file, and several arrive together
     if (this.timer) window.clearTimeout(this.timer);
@@ -35,8 +37,8 @@ export class TopFolderGuard {
     const files = [...this.queue];
     this.queue.clear();
     for (const f of files) {
-      if (f.parent?.path !== '/' || !this.plugin.app.vault.getAbstractFileByPath(f.path)) continue;
-      const room = homeFor(f.name, this.plugin.store.schema);
+      if (!this.plugin.app.vault.getAbstractFileByPath(f.path)) continue;
+      const room = placeFor(f.path, this.plugin.store.schema);
       if (!room) continue;
       try {
         await this.ensureFolder(room);
@@ -56,7 +58,7 @@ export class TopFolderGuard {
     this.tellTimer = window.setTimeout(() => {
       this.tellTimer = null;
       const list = this.moved.splice(0);
-      const head = list.length === 1 ? 'Moved out of the top folder' : `Moved ${list.length} files out of the top folder`;
+      const head = list.length === 1 ? 'Moved to where it belongs' : `Moved ${list.length} files to where they belong`;
       new Notice(`${head}:\n${list.slice(0, 6).join('\n')}${list.length > 6 ? `\n… and ${list.length - 6} more` : ''}`, 7000);
     }, 400);
   }
