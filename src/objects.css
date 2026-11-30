@@ -1,0 +1,514 @@
+/* ICOR for Life - Objects, on INKLINE's plugin kit (INKLINE 2.1.0). The kit (vendor/ik-kit.css) comes first in
+   styles.css and draws the buttons, keys, chips, segments, fields, rows, cards, floats, section heads, action bars and
+   empty states; this file only places them and draws what is Objects' own: typed links, the type badge, days, the type
+   editor's lists. Every value is an INKLINER token (--ik-*) with Obsidian's own variable behind it, so it reads right
+   under any theme. A type wears its stage's light as the kit's --place (--ico-c and --ico-ct are Objects' names for it,
+   set per element by typeVars); colour comes from tokens, never a hex. One focus ring, the kit's, at the end. */
+
+/* ─── dialogs: new object, new type, change type, delete, colour and icon ─── */
+.ico-modal { width: min(560px, 94vw); }
+.ico-modal .modal-content { display: flex; flex-direction: column; gap: 14px; }
+.ico-modal__desc { margin-top: -4px; color: var(--ik-text-2, var(--text-muted)); font-size: var(--ik-t-ui, 13.5px); line-height: 1.45; }
+.ico-modal__section { margin: 0; padding-top: 12px; border-top: 1px solid var(--ik-border, var(--background-modifier-border)); }
+.ico-field-row { display: flex; flex-direction: column; gap: 6px; }
+.ico-field-row__label { display: flex; align-items: baseline; gap: 8px; color: var(--ik-text, var(--text-normal)); font-size: var(--ik-t-ui, 13.5px); font-weight: 600; }
+.ico-field-row__hint { color: var(--ik-text-3, var(--text-faint)); font-size: var(--ik-t-meta, 12px); font-weight: 400; }
+.ico-field-row.is-hidden { display: none; }
+.ico-field-row.ico-field-row--inline { flex-direction: row; align-items: center; justify-content: space-between; }
+.ico-modal .ik-field { width: 100%; }
+.ico-field__icon { display: inline-flex; color: var(--ik-text-3, var(--text-faint)); }
+.ico-modal select.ico-select { width: 100%; }
+/* a choice: the kit's segmented control, which wraps when the options are many; focus on the group */
+.ico-seg.ik-seg { flex-wrap: wrap; max-width: 100%; }
+.ico-modal .ico-pick-btn.is-empty { color: var(--ik-text-2, var(--text-muted)); font-weight: 400; }
+
+/* the links of a new object: chips and the field to type in, one well like the kit's field */
+.ico-field-row__control.ico-links {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; padding: 4px 6px;
+  border-radius: var(--ik-r-btn, 10px); background: var(--ik-fill, var(--background-modifier-form-field));
+  box-shadow: inset 0 0 0 1px var(--ik-border, var(--background-modifier-border)); transition: box-shadow var(--ik-quick, 140ms ease);
+}
+.ico-field-row__control.ico-links:focus-within { box-shadow: inset 0 0 0 1px var(--ik-border-2, var(--background-modifier-border-focus)), 0 0 0 3px var(--ik-fill, transparent); }
+.ico-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.ico-chip.ik-chip { padding-right: 2px; color: var(--ik-text, var(--text-normal)); }
+.ico-chip__x.ik-icon-btn { width: 18px; height: 18px; border-radius: var(--ik-r-key, 5px); }
+.ico-chip__x.ik-icon-btn svg, .ico-chip__icon svg { width: 12px; height: 12px; }
+.ico-chip__icon { display: inline-flex; color: var(--ico-c, var(--ik-text-2, var(--text-muted))); }
+.ico-modal input.ico-link-input {
+  flex: 1; min-width: 140px; height: 26px; padding: 0 4px; border: 0; background: transparent; box-shadow: none;
+  color: var(--ik-text, var(--text-normal)); font-size: var(--ik-t-ui, 13.5px);
+}
+.ico-modal input.ico-link-input:focus { outline: none; box-shadow: none; }
+.ico-modal input.ico-link-input.is-hidden-when-full { display: none; }
+.ico-suggest-new { display: flex; align-items: center; gap: 6px; color: var(--ik-text, var(--text-normal)); font-weight: 500; }
+.ico-suggest-new__icon { display: flex; color: var(--ik-text-2, var(--text-muted)); }
+.ico-suggest-new__icon svg { width: 14px; height: 14px; }
+
+/* the foot: the kit's action bar, flush with the dialog; keys on the left, the buttons on the right */
+.ico-foot.ik-actionbar { margin: 4px calc(-1 * var(--size-4-4, 16px)) calc(-1 * var(--size-4-4, 16px)); padding: 0 var(--size-4-4, 16px); }
+.ico-hints { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 12px; color: var(--ik-text-3, var(--text-faint)); font-size: var(--ik-t-meta, 12px); }
+.ico-hint { display: inline-flex; align-items: center; gap: 6px; }
+.ico-btn__icon { display: inline-flex; }
+.ico-btn__icon svg { width: 14px; height: 14px; }
+/* a button that removes something: the kit's, in the room's red */
+.ik-btn.ik-btn.ico-btn-danger { color: var(--ik-bad, var(--text-error)); }
+.ik-btn.ik-btn.ico-btn-danger:hover { background: color-mix(in srgb, var(--ik-bad, var(--text-error)) 14%, transparent); }
+.ico-retype { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-left: 1.2em; }
+
+/* a new type: its icon beside the field, the checkbox line */
+.ico-icon-row { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+.ico-icon-row .ik-field { flex: 1; }
+.ico-icon-preview {
+  display: inline-grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: var(--ik-r-btn, 10px);
+  background: var(--ik-fill, var(--background-modifier-hover)); color: var(--ik-text, var(--text-normal));
+}
+.ico-icon-preview svg { width: 18px; height: 18px; }
+.ico-check { display: flex; align-items: center; gap: 10px; color: var(--ik-text-2, var(--text-muted)); font-size: var(--ik-t-ui, 13.5px); cursor: pointer; }
+.ico-check input { margin: 0; }
+
+/* the type picker (New object, Change type): its icon in its stage's light, the name, one quiet line */
+.ico-type-pick { display: flex; align-items: center; gap: 12px; }
+.ico-type-pick__icon {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: var(--ik-r-row, 8px);
+  color: var(--ico-c, var(--ik-text-2, var(--text-muted))); background: color-mix(in srgb, var(--ico-c, var(--ik-text-2, var(--text-muted))) 14%, transparent);
+}
+.ico-type-pick__icon svg { width: 16px; height: 16px; stroke-width: 1.5; }
+.ico-type-pick__text { display: flex; flex-direction: column; min-width: 0; }
+.ico-type-pick__name { color: var(--ik-text, var(--text-normal)); font-weight: 600; }
+.ico-type-pick__desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ik-text-3, var(--text-faint)); font-size: var(--ik-t-meta, 12px); }
+.ico-type-pick.is-new .ico-type-pick__name { color: var(--ik-text-2, var(--text-muted)); font-weight: 500; }
+.ico-folder-suggest { display: flex; align-items: center; gap: 8px; }
+.ico-folder-suggest__icon { display: inline-flex; color: var(--ik-text-3, var(--text-faint)); }
+.ico-folder-suggest__icon svg { width: 14px; height: 14px; }
+
+/* ─── the Connections panel ─── */
+.ico-panel { display: flex; flex-direction: column; gap: 0; padding: 16px 10px 40px; }
+/* the head: a 32 px tile in the type's light, the name, its kind (0.24.0: an inspector, not a stack of cards) */
+.ico-head { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+.ico-head__icon {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: var(--ik-r-row, 8px);
+  color: var(--ico-c, var(--ik-text-2, var(--text-muted))); background: color-mix(in srgb, var(--ico-c, var(--ik-text-2, var(--text-muted))) 14%, transparent);
+}
+.ico-head__icon.is-day, .ico-head__kind.is-day { --place: var(--ik-glow-input, var(--color-blue)); --place-text: var(--ik-place-input, var(--color-blue)); }
+.ico-head__icon svg { width: 16px; height: 16px; stroke-width: 1.5; }
+.ico-head__words { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+.ico-head__kind.ik-chip { height: 20px; padding: 0 7px; }
+.ico-head__name { color: var(--ik-text, var(--text-normal)); font-size: var(--ik-t-read, 15px); font-weight: 600; line-height: 1.3; }
+.ico-head__kind.is-changeable { cursor: pointer; transition: background-color var(--ik-quick, 140ms ease); }
+.ico-head__kind.is-changeable:hover { background: color-mix(in srgb, var(--place, var(--ik-text, var(--text-normal))) 22%, transparent); }
+.ico-actions { display: flex; flex-wrap: wrap; gap: 2px; padding: 12px 0 10px; }
+.ico-actions .ik-btn.ik-btn--ghost { color: var(--ik-text-2, var(--text-muted)); }
+.ico-actions .ico-btn__icon { display: flex; }
+.ico-actions .ico-btn__icon svg { width: 14px; height: 14px; stroke-width: 1.5; }
+
+/* each group of the panel is a section of the inspector: a hairline above, a quiet head with its count, the kit's
+   rows. No card, no ring, no lit edge: the sidebar is one surface (0.24.0, Tom: "slick and clean"). */
+.ico-sec { display: flex; flex-direction: column; gap: 1px; padding: 12px 0 10px; border-top: 1px solid var(--ik-border, var(--background-modifier-border)); }
+.ico-sec__title.ik-section-head { margin: 0 8px 6px; font-size: var(--ik-t-meta, 12px); color: var(--ik-text-2, var(--text-muted)); }
+.ico-sec__count { font-variant-numeric: tabular-nums; color: var(--ik-text-3, var(--text-faint)); }
+.ico-field { display: flex; flex-direction: column; gap: 2px; padding: 2px 0; }
+.ico-field__name { padding: 0 10px; color: var(--ik-text-2, var(--text-muted)); font-size: var(--ik-t-meta, 12px); }
+.ico-field__none { padding: 2px 8px; color: var(--ik-text-3, var(--text-faint)); font-size: var(--ik-t-meta, 12px); }
+.ico-field.is-missing .ico-field__none { color: var(--ik-bad, var(--text-error)); }
+.ico-group { display: flex; flex-direction: column; gap: 2px; padding-top: 6px; }
+.ico-group__title { display: flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--ik-text-2, var(--text-muted)); font-size: var(--ik-t-meta, 12px); font-weight: 600; }
+.ico-group__icon { display: flex; }
+.ico-group__icon svg { width: 14px; height: 14px; }
+.ico-group__note { margin-left: auto; color: var(--ik-text-2, var(--text-muted)); font-weight: 500; }
+.ico-item .ik-row__icon { color: var(--ico-c, var(--ik-text-2, var(--icon-color))); }
+.ico-item.is-broken { padding: 0 10px; color: var(--ik-text-3, var(--text-faint)); cursor: default; }
+.ico-more { padding: 2px 10px; color: var(--ik-text-3, var(--text-faint)); font-size: var(--ik-t-meta, 12px); }
+
+/* the day, line by line */
+.ico-line { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; border-radius: var(--ik-r-row, 8px); transition: background-color var(--ik-quick, 140ms ease); }
+.ico-line:hover { background: var(--ik-fill, var(--background-modifier-hover)); }
+.ico-line__text { flex: 1; min-width: 0; font-size: var(--ik-t-ui, 13.5px); line-height: 1.4; }
+.ico-line.is-done .ico-line__text { color: var(--ik-text-2, var(--text-muted)); }
+.ico-line__side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; max-width: 55%; }
+.ico-line__side .ico-chip.is-link { cursor: pointer; }
+.ico-line__make { opacity: 0; }
+.ico-line__make.ik-icon-btn.ik-icon-btn { width: 24px; height: 24px; }
+.ico-line__make svg { width: 14px; height: 14px; }
+.ico-line__side .ico-chip.ik-chip { height: 20px; }
+.ico-line:hover .ico-line__make, .ico-line__make:focus-visible { opacity: 1; }
+
+/* ─── @ while you write ─── */
+.ico-mention { display: flex; align-items: center; gap: 8px; }
+.ico-mention__icon { display: flex; color: var(--ik-text-2, var(--text-muted)); }
+.ico-mention__icon svg { width: 16px; height: 16px; stroke-width: 1.5; }
+.ico-mention__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ico-mention__badge { color: var(--ik-text-3, var(--text-faint)); font-size: var(--ik-t-meta, 12px); font-variant-numeric: tabular-nums; }
+.ico-mention.is-create .ico-mention__text { color: var(--ik-text, var(--text-normal)); font-weight: 500; }
+.ico-mention.is-day .ico-mention__icon { color: var(--ico-day); }
+.ico-mention.is-typed .ico-mention__icon { color: var(--ico-c); }
+.ico-mention.is-typed .ico-mention__text { color: var(--ico-ct); }
+
+/* ─── typed links: a link reads in its type's stage light, its icon in front (the icon says what it is) ─── */
+/* Objects' names for a type's light, wherever typeVars set --place (an element with a type, or with a light inline): the
+   light itself in Ink; on Paper the place's paper text, since a glow is too pale for an icon or a line there. Fills mix
+   14 % of it either way. */
+:is([data-ico-type], [style*="--place:"], .ico-head__icon.is-day) { --ico-c: var(--place, var(--ik-text-2, var(--text-muted))); --ico-ct: var(--place-text, var(--ico-c)); }
+body.theme-light :is([data-ico-type], [style*="--place:"], .ico-head__icon.is-day) { --ico-c: var(--place-text, var(--place, var(--ik-text-2, var(--text-muted)))); }
+body.ico-typed-on .ico-typed[data-ico-type],
+body.ico-typed-on a.internal-link[data-ico-type] {
+  --link-color: var(--ico-ct);
+  --link-color-hover: var(--ico-ct);
+  --link-decoration-color: color-mix(in srgb, var(--ico-c) 45%, transparent);
+  color: var(--ico-ct);
+}
+.ico-typed-icon { display: none; }
+body.ico-typed-on .ico-typed-icon,
+body.ico-typed-on a.internal-link[data-ico-type]::before {
+  content: '';
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.22em;
+  vertical-align: -0.12em;
+  background-color: var(--ico-c);
+  -webkit-mask-image: var(--ico-i);
+  mask-image: var(--ico-i);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+}
+
+/* bases: each view with its type's icon in its light (the views menu and the views button) */
+.ico-base-view-icon { color: var(--ico-ct); }
+
+/* ─── the badges above an object's title: the kit's chips. The type a place chip in its stage's light (a click changes
+   it); a date, a habit's rhythm and streak quiet chips. They are buttons, so Obsidian's button skin is taken off. The raw
+   `type` row in Properties is hidden while the badge stands in (setting: Show the type property). ─── */
+body.ico-hide-type .metadata-property[data-property-key="type"] { display: none; }
+.ico-type-badge-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 4px; }
+button.ik-chip.ico-type-badge, button.ik-chip.ico-date-badge {
+  height: 22px; margin: 0; padding: 0 8px; border: 0; box-shadow: none; cursor: pointer;
+  font-size: var(--ik-t-meta, 12px); font-weight: 500;
+  transition: background-color var(--ik-quick, 140ms ease), color var(--ik-quick, 140ms ease);
+}
+button.ik-chip.ico-type-badge { color: var(--place-text, var(--ik-text, var(--text-normal))); background: color-mix(in srgb, var(--place, var(--ik-text, var(--text-normal))) 14%, transparent); }
+button.ik-chip.ico-type-badge:hover { background: color-mix(in srgb, var(--place, var(--ik-text, var(--text-normal))) 22%, transparent); }
+button.ik-chip.ico-type-badge.is-unknown { --place: var(--ik-bad, var(--text-error)); --place-text: var(--ik-bad, var(--text-error)); }
+button.ik-chip.ico-type-badge.is-read-only { cursor: default; }
+button.ik-chip.ico-type-badge.is-read-only:hover { background: color-mix(in srgb, var(--place, var(--ik-text, var(--text-normal))) 14%, transparent); }
+button.ik-chip.ico-date-badge { color: var(--ik-text-2, var(--text-muted)); background: var(--ik-fill, var(--background-modifier-hover)); }
+button.ik-chip.ico-date-badge:hover { color: var(--ik-text, var(--text-normal)); background: var(--ik-fill-2, var(--background-modifier-active-hover)); }
+.ico-type-badge__icon { display: flex; }
+.ico-type-badge__icon svg { width: 14px; height: 14px; stroke-width: 1.5; }
+.ico-badge-out svg { width: 12px; height: 12px; opacity: 0.8; }
+/* a Goal's badge row names what carries it (0.20.0, the ICOR method: a Goal is carried by Projects and Habits) */
+.ico-carried { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: 6px; padding-left: 10px; border-left: 1px solid var(--ik-border, var(--background-modifier-border)); }
+.ico-carried__label { color: var(--ik-text-3, var(--text-faint)); font-size: var(--ik-t-meta, 12px); }
+.ico-type-badge.ico-carried__item.is-over { opacity: 0.55; }
+.ico-type-badge.ico-carried__item.is-over > span:last-child { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ico-c) 50%, transparent); }
+
+/* a dated object's title as words: the file name is hidden until the title is focused to rename it */
+.inline-title[data-ico-title]:not(:focus) { font-size: 0; }
+.inline-title[data-ico-title]:not(:focus)::before {
+  content: attr(data-ico-title);
+  display: block;
+  font-size: var(--inline-title-size);
+  line-height: var(--inline-title-line-height);
+}
+
+/* ─── editing a type: the place lights, the icon, the folder, the properties ─── */
+/* a colour: a dot in its light; the chosen one holds a check, never a ring */
+.ico-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ico-modal button.ico-swatch {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--place, var(--ico-c)); box-shadow: inset 0 0 0 1px var(--ik-border, var(--background-modifier-border)); color: var(--ik-on-marker, var(--text-on-accent)); cursor: pointer;
+}
+.ico-modal button.ico-swatch svg { width: 14px; height: 14px; stroke-width: 2.5; }
+.ico-swatch-own { width: 28px; height: 28px; padding: 0; border: 0; background: none; cursor: pointer; }
+.ico-icon-pick { display: flex; align-items: center; gap: 10px; }
+.ico-icon-pick .ik-field { flex: 1; }
+.ico-icon-pick__preview { display: flex; color: var(--ico-c, var(--ik-text-2, var(--text-muted))); }
+.ico-icon-pick__preview svg { width: 18px; height: 18px; }
+
+/* the type editor (0.16.0) */
+.ico-type-ed { width: min(640px, 96vw); }
+.ico-type-ed .modal-content { display: flex; flex-direction: column; gap: 14px; }
+.ico-type-ed__crumb {
+  position: relative; display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; height: 28px; padding: 0 6px 0 10px;
+  border-radius: var(--ik-r-row, 8px); background: var(--ik-fill, var(--background-modifier-hover)); color: var(--ik-text-2, var(--text-muted)); font-size: var(--ik-t-ui, 13.5px);
+}
+.ico-type-ed__crumb-icon { display: inline-flex; color: var(--ik-text-3, var(--text-faint)); }
+.ico-type-ed__crumb-icon svg, .ico-type-ed__switch-icon svg { width: 14px; height: 14px; }
+.ico-type-ed__crumb-sep { color: var(--ik-text-3, var(--text-faint)); }
+.ico-type-ed__crumb-name { color: var(--ik-text, var(--text-normal)); font-weight: 600; }
+.ico-modal button.ico-type-ed__switch {
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; margin: 0; padding: 0 4px 0 6px; border: 0;
+  border-radius: var(--ik-r-chip, 6px); background: transparent; box-shadow: none; cursor: pointer;
+}
+.ico-modal button.ico-type-ed__switch:hover { background: var(--ik-fill-2, var(--background-modifier-active-hover)); }
+.ico-type-ed__switch-icon { display: inline-flex; color: var(--ik-text-3, var(--text-faint)); }
+/* the other types, a float of the kit's rows under the crumb */
+.ico-type-ed__types.ik-float { position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; display: flex; flex-direction: column; min-width: 220px; max-height: 50vh; overflow-y: auto; padding: 4px; }
+.ico-modal button.ik-row.ico-type-ed__type { justify-content: flex-start; width: 100%; height: auto; margin: 0; border: 0; background: transparent; box-shadow: none; text-align: left; }
+.ico-modal button.ik-row.ico-type-ed__type:hover { background: var(--ik-fill, var(--background-modifier-hover)); }
+.ico-modal button.ik-row.ico-type-ed__type.is-sel { background: var(--ik-fill-2, var(--background-modifier-active-hover)); box-shadow: var(--ik-edge, 0 0 transparent); }
+.ico-type-ed__type-icon { color: var(--ico-c); }
+.ico-type-ed__type-check svg { width: 14px; height: 14px; }
+
+.ico-type-ed__head { display: flex; align-items: flex-end; gap: 12px; }
+.ico-type-ed__field { display: flex; flex-direction: column; gap: 6px; }
+.ico-type-ed__field.is-wide { flex: 1; }
+.ico-type-ed__label { color: var(--ik-text-2, var(--text-muted)); font-size: var(--ik-t-meta, 12px); font-weight: 600; }
+.ico-type-ed__hint { color: var(--ik-text-3, var(--text-faint)); font-size: var(--ik-t-meta, 12px); line-height: 1.4; }
+.ico-modal button.ico-type-ed__icon {
+  display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--ik-r-btn, 10px);
+  background: color-mix(in srgb, var(--ico-c) 16%, transparent); color: var(--ico-c); box-shadow: none; cursor: pointer;
+}
+.ico-type-ed__icon svg { width: 18px; height: 18px; stroke-width: 1.5; }
+/* Save and Cancel stay in view however long the list is */
+.ico-type-ed .ico-foot.ik-actionbar { position: sticky; bottom: calc(-1 * var(--size-4-4, 16px)); z-index: 1; background: var(--modal-background, var(--background-primary)); }
+
+.ico-type-ed__section { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--ik-border, var(--background-modifier-border)); }
+.ico-type-ed__title.ik-section-head { margin: 0; }
+.ico-type-ed__props {
+  display: flex; flex-direction: column; gap: 2px; max-height: 40vh; overflow-y: auto; margin-top: 4px; padding: 4px;
+  border-radius: var(--ik-r-btn, 10px); background: var(--ik-fill, var(--background-secondary));
+}
+.ico-type-ed__prop { border-radius: var(--ik-r-row, 8px); }
+.ico-type-ed__prop.is-open { background: var(--ik-surface-3, var(--background-primary)); box-shadow: var(--ik-edge, 0 0 0 transparent), 0 0 0 1px var(--ik-border, var(--background-modifier-border)); }
+.ico-type-ed__prop.is-drop { box-shadow: inset 0 2px 0 var(--ik-text-2, var(--text-muted)); }
+.ico-type-ed__prop.is-dragging { opacity: 0.4; }
+.ico-type-ed__prop-row {
+  display: flex; align-items: center; gap: 8px; min-height: var(--ik-row, 40px); padding: 0 8px 0 4px; border-radius: var(--ik-r-row, 8px);
+  cursor: pointer; transition: background-color var(--ik-quick, 140ms ease);
+}
+.ico-type-ed__prop-row:hover { background: var(--ik-fill, var(--background-modifier-hover)); }
+.ico-type-ed__grip { display: inline-flex; color: var(--ik-text-3, var(--text-faint)); opacity: 0; cursor: grab; }
+.ico-type-ed__grip svg { width: 14px; height: 14px; }
+.ico-type-ed__prop-row:hover .ico-type-ed__grip { opacity: 1; }
+.ico-type-ed__prop-icon { display: inline-flex; color: var(--ico-c, var(--ik-text-2, var(--text-muted))); }
+.ico-type-ed__prop-icon:not([data-ico-type]) { color: var(--ik-text-2, var(--text-muted)); }
+.ico-type-ed__prop-icon svg { width: 16px; height: 16px; stroke-width: 1.5; }
+.ico-type-ed__prop-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ik-text, var(--text-normal)); }
+.ico-type-ed__chips { display: inline-flex; flex-shrink: 0; gap: 4px; }
+.ico-type-ed__chip-icon { display: inline-flex; }
+.ico-type-ed__chip-icon svg { width: 12px; height: 12px; }
+.ico-modal button.ico-type-ed__bin { padding: 3px; color: var(--ik-text-3, var(--text-faint)); opacity: 0; }
+.ico-modal button.ico-type-ed__bin svg { width: 14px; height: 14px; }
+.ico-type-ed__prop-row:hover .ico-type-ed__bin, .ico-type-ed__bin:focus-visible { opacity: 1; }
+.ico-modal button.ico-type-ed__bin:hover { color: var(--ik-bad, var(--text-error)); }
+
+.ico-type-ed__prop-body { display: flex; flex-direction: column; gap: 12px; padding: 6px 12px 12px 30px; }
+/* what a property holds: four cards; the chosen one is lifted, a fill, never a border */
+.ico-type-ed__kinds { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.ico-modal button.ico-type-ed__kind {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; height: auto; margin: 0; padding: 8px 10px;
+  border: 0; border-radius: var(--ik-r-btn, 10px); background: var(--ik-fill, var(--background-modifier-hover)); box-shadow: none;
+  text-align: left; cursor: pointer; transition: background-color var(--ik-quick, 140ms ease);
+}
+.ico-modal button.ico-type-ed__kind:hover { background: var(--ik-fill-2, var(--background-modifier-active-hover)); }
+.ico-modal button.ico-type-ed__kind.is-sel { background: var(--ik-surface-3, var(--background-primary)); box-shadow: var(--ik-edge, 0 0 0 transparent), 0 0 0 1px var(--ik-border, var(--background-modifier-border)); }
+.ico-type-ed__kind-name { color: var(--ik-text, var(--text-normal)); font-size: var(--ik-t-ui, 13.5px); font-weight: 600; }
+.ico-type-ed__kind-hint { color: var(--ik-text-3, var(--text-faint)); font-size: var(--ik-t-meta, 12px); }
+.ico-type-ed__options {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px; border-radius: var(--ik-r-btn, 10px);
+  background: var(--ik-fill, var(--background-modifier-form-field)); box-shadow: inset 0 0 0 1px var(--ik-border, var(--background-modifier-border));
+}
+.ico-type-ed__option.ik-chip { gap: 2px; padding-right: 2px; color: var(--ik-text, var(--text-normal)); }
+.ico-modal button.ico-type-ed__option-x { height: auto; margin: 0; padding: 2px; border: 0; background: transparent; box-shadow: none; color: var(--ik-text-3, var(--text-faint)); opacity: 0; cursor: pointer; }
+.ico-type-ed__option:hover .ico-type-ed__option-x, .ico-type-ed__option-x:focus-visible { opacity: 1; }
+.ico-type-ed__option-x svg { width: 12px; height: 12px; }
+.ico-type-ed__options input.ico-type-ed__option-add { flex: 1; min-width: 160px; padding: 2px 4px; border: 0; background: transparent; box-shadow: none; font-size: var(--ik-t-ui, 13.5px); }
+.ico-type-ed__done { align-self: flex-end; }
+.ico-type-ed__add { align-self: flex-start; margin-top: 4px; }
+
+/* a property its type defines: on hover, a small settings icon at the end of its name; a click edits the field in its type */
+.metadata-property-key.ico-has-edit { position: relative; }
+.ico-prop-edit {
+  position: absolute; top: 50%; right: 2px; z-index: 1; padding: 2px; border-radius: var(--ik-r-key, 5px);
+  color: var(--ik-text-3, var(--text-faint)); opacity: 0; transform: translateY(-50%);
+}
+.metadata-property-key.ico-has-edit > .ico-prop-label { padding-right: 20px; }
+.ico-prop-edit svg { width: 14px; height: 14px; }
+.ico-prop-edit:hover { color: var(--ik-text, var(--text-normal)); background: var(--ik-fill, var(--background-modifier-hover)); }
+.metadata-property:hover .ico-prop-edit, .ico-prop-edit:focus-visible { opacity: 1; }
+.metadata-property-key.ico-has-edit:focus-within .ico-prop-edit { display: none; }
+
+/* ─── option pickers: a property with a list, or links to a type, opens a list under it (0.9.0) ─── */
+/* the hand all over the value, not the text cursor: Obsidian's list field and its input inside set `cursor: text`
+   (0.18.0). Alt-click still types in Obsidian's own field. */
+.metadata-property[data-ico-pick] > .metadata-property-value { position: relative; cursor: pointer; }
+.metadata-property[data-ico-pick] > .metadata-property-value :is(.multi-select-container, .multi-select-input, .metadata-input-text, .metadata-input-longtext, input, [contenteditable]) { cursor: pointer; }
+.metadata-property[data-ico-pick] > .metadata-property-value .multi-select-pill-remove-button { cursor: pointer; }
+/* the list is a float of the kit on <body>, above notes and dialogs: its search the kit's field, its rows the kit's rows,
+   its keys as keys in the foot */
+.ico-picker.ik-float {
+  position: fixed; top: var(--ico-y); left: var(--ico-x); z-index: var(--layer-menu); display: flex; flex-direction: column; gap: 4px;
+  width: var(--ico-w); max-height: min(380px, 60vh); padding: 6px; border-radius: var(--ik-r-card, 14px); font-size: var(--ik-t-ui, 13.5px);
+}
+.ico-picker__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 2px 6px 0; }
+.ico-picker__title { color: var(--ik-text, var(--text-normal)); font-size: var(--ik-t-meta, 12px); font-weight: 600; }
+.ico-picker__note { color: var(--ik-text-3, var(--text-faint)); font-size: var(--ik-t-meta, 12px); }
+.ico-picker__search.ik-field { flex: none; }
+.ico-picker__list { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+.ico-picker__row.ik-row { gap: 8px; padding: 0 8px; cursor: pointer; }
+.ico-picker__row.is-on .ico-picker__text { font-weight: 600; }
+.ico-picker__mark { display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; flex: none; color: var(--ik-text-2, var(--text-muted)); }
+.ico-picker__mark svg { width: 14px; height: 14px; }
+.ico-picker__mark.is-box { border-radius: var(--ik-r-key, 5px); box-shadow: inset 0 0 0 1px var(--ik-border-2, var(--background-modifier-border)); }
+.ico-picker__row.is-on .ico-picker__mark { color: var(--ik-text, var(--text-normal)); }
+.ico-picker__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ico-picker__hint { flex: none; color: var(--ik-text-3, var(--text-faint)); font-size: var(--ik-t-meta, 12px); }
+.ico-picker__row.is-create { color: var(--ik-text, var(--text-normal)); font-weight: 500; }
+.ico-picker__row > .ink-pick { flex: 1; min-width: 0; }
+.ico-picker__mark.ico-picker__on { color: var(--ik-text-2, var(--text-muted)); }
+.ico-picker__row.is-off { flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }
+.ico-picker__row.is-off .ico-picker__mark { color: var(--text-warning); }
+.ico-picker__acts { display: flex; flex-basis: 100%; gap: 4px; padding-left: 24px; }
+.ico-picker__empty { padding: 8px; }
+.ico-picker__keys { padding: 6px 6px 0; border-top: 1px solid var(--ik-border, var(--background-modifier-border)); }
+
+/* ─── days (0.13.0): a day is its daily note, and daily notes are Input, so a day wears Input's light ─── */
+body { --ico-day: var(--ik-glow-input, var(--color-blue)); --ico-day-text: var(--ik-place-input, var(--ico-day)); }
+
+/* a mention of a day, in a note, in reading view and in a backlink: the calendar and the day in words */
+.ico-day-pill {
+  display: inline-flex; align-items: baseline; gap: 4px; margin: 0 1px; padding: 0 3px; border-radius: var(--ik-r-key, 5px);
+  color: var(--ik-text-2, var(--text-muted)); white-space: nowrap; text-decoration: none; cursor: pointer;
+  transition: background-color var(--ik-quick, 140ms ease);
+}
+.ico-day-pill__icon { display: inline-flex; align-self: center; color: var(--ico-day); }
+.ico-day-pill__icon svg { width: 0.95em; height: 0.95em; }
+.ico-day-pill__text { border-bottom: 1px solid color-mix(in srgb, var(--ico-day) 45%, transparent); }
+.ico-day-pill:hover { background: color-mix(in srgb, var(--ico-day) 12%, transparent); color: var(--ik-text, var(--text-normal)); }
+.ico-day-pill.is-today .ico-day-pill__text { color: var(--ik-text, var(--text-normal)); }
+.ico-day-pill.is-unwritten .ico-day-pill__text { border-bottom-style: dashed; }
+
+/* a daily note: its week above the title, then its weekday; the title is the date in words */
+.ico-day-head { margin: 0 0 4px; }
+.ico-day-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-bottom: 18px; }
+.ico-day-head .ico-day-strip > button { height: 28px; margin: 0; border: 0; background: transparent; box-shadow: none; cursor: pointer; transition: background-color var(--ik-quick, 140ms ease), color var(--ik-quick, 140ms ease); }
+.ico-day-head .ico-day-strip > button:hover { background: var(--ik-fill, var(--background-modifier-hover)); }
+.ico-day-strip__nav { display: inline-flex; align-items: center; padding: 0 6px; border-radius: var(--ik-r-row, 8px); color: var(--ik-text-3, var(--text-faint)); }
+.ico-day-strip__nav svg { width: 16px; height: 16px; }
+.ico-day-strip__nav:hover { color: var(--ik-text, var(--text-normal)); }
+.ico-day-strip__day {
+  position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 0 10px 0 12px; border-radius: var(--ik-r-row, 8px);
+  color: var(--ik-text-3, var(--text-faint)); font-size: var(--ik-t-ui, 13.5px); font-weight: 500; font-variant-numeric: tabular-nums;
+}
+.ico-day-strip__n { color: var(--ik-text-2, var(--text-muted)); font-weight: 600; }
+.ico-day-strip__day:hover { color: var(--ik-text-2, var(--text-muted)); }
+.ico-day-strip__dot { position: absolute; top: 50%; left: 4px; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: transparent; }
+.ico-day-strip__day.has-writing .ico-day-strip__dot { background: var(--ico-day); }
+.ico-day-strip__day.is-today, .ico-day-strip__day.is-today .ico-day-strip__n { color: var(--ico-day-text); }
+/* the open day: lifted, a fill; its dot keeps the blue */
+.ico-day-head .ico-day-strip > button.ico-day-strip__day.is-sel { background: var(--ik-surface-3, var(--background-modifier-active-hover)); box-shadow: var(--ik-edge, 0 0 0 transparent), 0 0 0 1px var(--ik-border, var(--background-modifier-border)); color: var(--ik-text, var(--text-normal)); }
+.ico-day-strip__day.is-sel .ico-day-strip__n { color: var(--ik-text, var(--text-normal)); }
+/* Today and the month: a quiet split control (0.25.0, Tom: "slick and clean"): a ghost Today, a
+   28 px chevron, a hairline between them; open, the chevron is lifted. On today, Today is dim: you are there. */
+.ico-day-strip__group { position: relative; display: flex; align-items: center; gap: 0; margin-left: auto; }
+.ico-day-strip__group > .ik-btn.ico-day-strip__today { padding: 0 10px; font-weight: 500; }
+.ico-day-strip__group > .ik-btn.ico-day-strip__today.is-here { color: var(--ik-text-3, var(--text-faint)); cursor: default; }
+.ico-day-strip__group > .ik-btn.ico-day-strip__today.is-here:hover { background: transparent; }
+.ico-day-strip__group > .ico-day-strip__pick.ik-icon-btn { width: 28px; height: 28px; margin-left: 1px; }
+.ico-day-strip__group > .ico-day-strip__pick::before { content: ''; position: absolute; left: -1px; top: 7px; bottom: 7px; width: 1px; background: var(--ik-border, var(--background-modifier-border)); }
+.ico-day-strip__group > .ico-day-strip__pick { position: relative; }
+.ico-day-strip__group > .ico-day-strip__pick[aria-expanded="true"] { color: var(--ik-text, var(--text-normal)); background: var(--ik-surface-3, var(--background-modifier-active-hover)); box-shadow: var(--ik-edge, 0 0 transparent); }
+.ico-day-strip__pick svg { width: 14px; height: 14px; }
+
+/* the month under Today: a float of the kit, compact. 7 columns of 32 px days in 13 px tabular figures, two-letter
+   weekdays, only the weeks the month needs. Today is set apart by weight and a hairline ring, not a colour; the open
+   day is lifted; a day with writing keeps its dot in Input's light. */
+.ico-day-cal.ik-float { position: absolute; top: calc(100% + 6px); right: 0; z-index: var(--layer-popover); width: 252px; padding: 10px; transform-origin: top right; animation: ico-day-cal-in 160ms cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+@keyframes ico-day-cal-in { from { opacity: 0; transform: translateY(-4px) scale(0.985); } }
+.ico-day-cal__top { display: flex; align-items: center; gap: 2px; margin: 0 0 6px 6px; }
+.ico-day-cal__month { flex: 1; color: var(--ik-text, var(--text-normal)); font-size: var(--ik-t-ui, 13.5px); font-weight: 600; }
+.ico-day-head .ico-day-cal button.ico-day-cal__day { height: 32px; margin: 0; border: 0; background: transparent; box-shadow: none; cursor: pointer; }
+.ico-day-cal__nav.ik-icon-btn { width: 24px; height: 24px; }
+.ico-day-cal__nav svg { width: 14px; height: 14px; }
+.ico-day-cal__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.ico-day-cal__wd { display: grid; place-items: center; height: 24px; color: var(--ik-text-3, var(--text-faint)); font-size: var(--ik-t-meta, 12px); }
+.ico-day-cal__day {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0;
+  border-radius: var(--ik-r-row, 8px); color: var(--ik-text-2, var(--text-muted)); font-size: var(--ik-t-ui, 13.5px); font-variant-numeric: tabular-nums;
+  transition: background-color var(--ik-quick, 140ms ease), color var(--ik-quick, 140ms ease);
+}
+.ico-day-head .ico-day-cal button.ico-day-cal__day:hover { background: var(--ik-fill, var(--background-modifier-hover)); color: var(--ik-text, var(--text-normal)); }
+.ico-day-cal__day.is-other { color: var(--ik-text-3, var(--text-faint)); opacity: 0.6; }
+.ico-day-cal__dot { position: absolute; bottom: 3px; width: 3px; height: 3px; border-radius: 50%; }
+.ico-day-cal__day.has-writing .ico-day-cal__dot { background: var(--ico-day); }
+.ico-day-head .ico-day-cal button.ico-day-cal__day.is-today { color: var(--ik-text, var(--text-normal)); font-weight: 600; box-shadow: inset 0 0 0 1px var(--ik-border-2, var(--background-modifier-border)); }
+.ico-day-head .ico-day-cal button.ico-day-cal__day.is-sel, .ico-day-head .ico-day-cal button.ico-day-cal__day.is-sel:hover { color: var(--ik-text, var(--text-normal)); background: var(--ik-surface-3, var(--background-modifier-active-hover)); box-shadow: var(--ik-edge, 0 0 transparent), 0 0 0 1px var(--ik-border, var(--background-modifier-border)); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .ico-day-cal.ik-float { animation: none; } }
+.ico-day-head__weekday { margin-bottom: -4px; color: var(--ico-day-text); font-size: var(--ik-t-ui, 13.5px); font-weight: 500; }
+
+/* backlinks: each source titled by its type's icon (a day by the calendar and its date in words); its links read as they
+   do in the note. The cards themselves are the theme's. */
+.ico-bl-title { display: inline-flex; align-items: center; gap: 6px; }
+.ico-bl-icon { display: inline-flex; color: var(--ico-c, var(--ik-text-3, var(--text-faint))); }
+.ico-bl-icon svg { width: 14px; height: 14px; }
+.ico-bl-title.is-day .ico-bl-icon { color: var(--ico-day); }
+/* the file name gives way to the day in words; weighted past the theme's own title rule, so the name does not show
+   beside the words */
+.workspace .tree-item-self > .tree-item-inner.ico-bl-title[data-ico-title] { font-size: 0; }
+.workspace .tree-item-self > .tree-item-inner.ico-bl-title[data-ico-title] .ico-bl-icon { font-size: var(--ik-t-ui, 13.5px); }
+.workspace .tree-item-self > .tree-item-inner.ico-bl-title[data-ico-title]::after { content: attr(data-ico-title); font-size: var(--ik-t-ui, 13.5px); }
+.ico-bl-link { color: var(--ico-ct, var(--ik-text, var(--text-normal))); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ico-c, var(--ik-text-2, var(--text-muted))) 40%, transparent); text-underline-offset: 3px; }
+.ico-bl-link.is-unresolved { color: var(--ik-text-2, var(--text-muted)); text-decoration-style: dashed; }
+.search-result-file-match code { font-size: var(--ik-t-meta, 12px); }
+
+/* ─── Properties (0.15.0): a property's name as words; the real name (the input) lies over it, invisible, so a click
+   still edits it, and it shows while it has the focus ─── */
+.metadata-property-key.ico-has-label { position: relative; }
+.ico-prop-label {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+  color: var(--ik-text-2, var(--text-muted)); font-family: var(--ik-font-body, var(--font-interface)); font-size: var(--ik-t-ui, 13.5px);
+}
+.metadata-property-key.ico-has-label:not(:focus-within) > .metadata-property-key-input { position: absolute; inset: 0; opacity: 0; }
+.metadata-property-key.ico-has-label:focus-within > .ico-prop-label { display: none; }
+
+/* a link in a property is its object's pill, in its type's light, filled as the type badge is */
+.multi-select-pill.ico-typed-pill { border-color: transparent; background: color-mix(in srgb, var(--ico-c) 14%, transparent); }
+.multi-select-pill.ico-typed-pill:hover { background: color-mix(in srgb, var(--ico-c) 22%, transparent); }
+.multi-select-pill.ico-typed-pill > .multi-select-pill-content,
+.multi-select-pill.ico-typed-pill > .multi-select-pill-content.internal-link { color: var(--ico-ct); text-decoration: none; }
+/* one link (a project's goal) is the same pill (0.18.0) */
+.metadata-link-inner.internal-link.ico-typed-pill {
+  display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle;
+  padding: var(--pill-padding-y, 2px) var(--pill-padding-x, 8px); border-radius: var(--ik-r-chip, 6px);
+  background: color-mix(in srgb, var(--ico-c) 14%, transparent); color: var(--ico-ct); text-decoration: none;
+}
+.metadata-link-inner.internal-link.ico-typed-pill:hover { background: color-mix(in srgb, var(--ico-c) 22%, transparent); }
+/* the remove button (INKLINE shows it on hover only) fades into the pill's own tint */
+.multi-select-pill.ico-typed-pill .multi-select-pill-remove-button {
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--ico-c) 22%, var(--ik-bg, var(--background-primary))) 45%);
+  color: var(--ico-ct);
+}
+
+/* the icon before a property's name says what it holds (0.18.0): a link, its type's icon in its light; one of a list, a
+   list to pick from. Obsidian's own icon stays in place, hidden, so a click still opens its property type menu. */
+.metadata-property-icon[data-ico-field] > svg { display: none; }
+.ico-field-icon { display: inline-flex; align-items: center; justify-content: center; pointer-events: none; }
+.ico-field-icon svg { width: var(--icon-size, 16px); height: var(--icon-size, 16px); }
+.ico-field-icon[data-ico-type] { color: var(--ico-c); }
+
+/* INKLINE's picker row (.ink-pick, 1.14.5) in a dropdown under a field: a smaller icon, one line tall (0.19.0) */
+.ink-pick.ico-pick-compact { gap: 8px; }
+.ink-pick.ico-pick-compact .ink-pick__icon, .ink-pick.ico-pick-compact .ink-pick__thumb { width: 24px; height: 24px; border-radius: var(--ik-r-key, 5px); }
+.ink-pick.ico-pick-compact .ink-pick__icon svg { width: 14px; height: 14px; }
+.ink-pick.ico-pick-compact .ink-pick__name { font-weight: 500; }
+.ico-picker__row.is-on .ink-pick__name { font-weight: 600; }
+
+/* a base's table reads like its objects (0.21.0): the name with its type's icon in its light, a column of links or
+   options with that icon in its header (Obsidian's own stays underneath), the hand on a cell that opens a picker */
+.ico-base-name-icon { display: inline-flex; margin-right: 6px; vertical-align: -2px; color: var(--ico-c); }
+.ico-base-name-icon svg { width: 14px; height: 14px; }
+.bases-td .internal-link.ico-base-name { color: var(--ico-ct); }
+.bases-table-header-icon[data-ico-field] > svg { display: none; }
+.bases-td[data-ico-pick] .bases-table-cell,
+.bases-td[data-ico-pick] :is(.multi-select-container, .multi-select-input, .metadata-input-text, input, [contenteditable]) { cursor: pointer; }
+.bases-td.ico-has-type .metadata-input-longtext { display: none; }
+
+/* ─── focus: one ring, the kit's, on everything of Objects' own a key can reach ─── */
+:is(.ico-seg.ik-seg, button.ico-type-badge, button.ico-date-badge, .ico-day-pill, .ico-modal button.ico-swatch, .ico-type-ed__prop-row, .ico-modal button.ico-type-ed__kind, .ico-head__kind.is-changeable, .ico-item, .ico-day-head .ico-day-strip > button, .ico-day-head .ico-day-cal button, .ico-modal button.ico-type-ed__switch):focus-visible {
+  outline: 1.5px solid var(--ik-marker, var(--interactive-accent));
+  outline-offset: 2px;
+}
