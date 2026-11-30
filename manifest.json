@@ -1,7 +1,7 @@
 {
   "id": "icor-for-life-objects",
   "name": "ICOR Objects",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "minAppVersion": "1.8.7",
   "description": "Work with your notes as connected objects, the ICOR way: create any type from its template in its folder, link only to the right kind of note, turn a line into an object, and see what a note connects to. Part of the ICOR for Life suite.",
   "author": "myICOR",

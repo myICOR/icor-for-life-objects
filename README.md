@@ -65,10 +65,13 @@ Without `_System/schema.json` it uses the schema it was built with.
   rename or take out says how many notes it touches and asks first; nothing
   is deleted from a note.
 - **Files that land in the top folder of your vault** (a screenshot, a
-  download, a note an AI wrote there) are moved where they belong: pictures,
-  videos, sound and documents to the assets folder, everything else to the
-  inbox, and links follow. On by default; switch off "Keep the top folder
-  clear" in the settings.
+  download, a note an AI wrote there) are moved where they belong: pictures to
+  `10 Files/Images`, videos to `10 Files/Videos`, sound to `10 Files/Audio`,
+  documents to `10 Files/Documents` (as `files` in the schema says),
+  everything else to the inbox, and links follow. A new video or document
+  that lands among your images, where Obsidian puts what you paste, moves to
+  its own folder too; files already there are left alone. On by default;
+  switch off "Keep files where they belong" in the settings.
 - **`.agents/skills` and `.claude/skills`** at the top of your vault, copies of
   `09 AI/Skills` for AI tools that look there. Only files that differ are
   written, nothing else in those folders is touched. On by default; switch
