@@ -1,6 +1,6 @@
 {
   "name": "icor-for-life-objects",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "ICOR for Life - Objects - your notes as connected objects: new objects from the schema, typed links, a line of the daily note into an object, and a Connections panel.",
   "license": "PolyForm-Shield-1.0.0",
