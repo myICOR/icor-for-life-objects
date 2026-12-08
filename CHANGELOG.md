@@ -2,6 +2,11 @@
 
 All notable changes to ICOR Objects. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.0.1] - 2026-12-08
+
+- **⌘B and ⌘I work as in a note inside an object.** They turn bold or italic on and off again around the selected words, line by line for a selection over several lines, instead of adding more asterisks each time.
+- **A name you make a person or company stays one name.** Selecting a name and choosing Person with `#` makes it a link in the sentence, also when the name was the whole line, so writing on after it never shows the name twice. Lines made earlier this way ("Name ![[Name]] and more words") show the name once too.
+
 ## [2.0.0] - 2026-12-08
 
 - **The ICOR for Life 3.0 launch version.** Objects is rebuilt for the ICOR kit and the INKLINERL design, and works with inline objects in every note and the Context sidebar across the suite. Nothing in your notes, settings or data changes.

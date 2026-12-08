@@ -122,7 +122,11 @@ export class Converter {
 		if (!made) return false;
 		// part of a sentence: a pill in it (the sentence still reads) and the object opened under the line;
 		// whole lines: the object opened in their place
-		const inSentence = !sp.multi && (!!pre.replace(/^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/, "").trim() || !!post.trim());
+		// a person or a company (or a kind of one) made from words is named in the sentence: a pill, also when the name
+		// was the whole line, so writing on after it never shows the name twice (2.0.1, Tom 8 Dec)
+		const schema = this.plugin.store.schema as unknown as Schema;
+		const named = !sp.multi && (isA(schema, typeId, "person") || isA(schema, typeId, "company"));
+		const inSentence = named || (!sp.multi && (!!pre.replace(/^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/, "").trim() || !!post.trim()));
 		const shown = made.kind === "task" && inSentence ? `|${made.words || made.title}` : made.shown; // a pill in a sentence keeps the words
 		// whole lines: the first stays as the title, with the object at its end; the rest is its body
 		const firstWords = splitLine(selected.split("\n")[0]!).text.trim();

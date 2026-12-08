@@ -1442,3 +1442,111 @@ export function pickUndone<C extends { live: boolean; notePath: string; original
 export function linkGone<C extends { live: boolean; notePath: string }>(cands: readonly C[], doc: string): C[] {
 	return cands.filter((c) => c.live && !linkIn(doc, c.notePath));
 }
+
+// ---- 2.0.1 hotfixes (8 Dec 2026) -------------------------------------------------------------------------------
+
+// An embed in a sentence right after the words that are its object's title ("Steve Huynh ![[Steve Huynh]] posted…"):
+// the line was the object's title when it was made, and the person wrote on after it. Its glyph alone then, as at
+// the end of a line, never the name twice (Tom, 8 Dec: "if I start writing behind it shows the full name again").
+export function titledBefore(line: string, embedAt: number, title: string): boolean {
+	const t = title.trim().toLowerCase();
+	if (!t || embedAt <= 0) return false;
+	const before = line.slice(0, embedAt).replace(/[ \t]+$/, "");
+	if (!before.toLowerCase().endsWith(t)) return false;
+	const start = before.length - t.length;
+	return start === 0 || /[\s([{"'“‘*_>-]/.test(before[start - 1]!);
+}
+
+// ⌘B / ⌘I in an object's box, as Obsidian toggles them: around the words, on again or off again, never marks piled up
+// (Tom, 8 Dec: "it keeps adding asterisks instead of making proper format changes"). A selection over several lines
+// marks each line's words on its own (a mark never spans a line break). `**` is bold, `*` italic; `***` is both.
+export interface EmphasisEdit { changes: { from: number; to: number; insert: string }[]; anchor: number; head: number }
+
+const STAR_RUN = (s: string, at: number, dir: 1 | -1): number => {
+	let n = 0;
+	for (let i = dir === 1 ? at : at - 1; i >= 0 && i < s.length && s[i] === "*"; i += dir) n++;
+	return n;
+};
+// does a run of n stars on both sides carry this mark? italic: 1 or 3+; bold: 2+
+const carries = (n: number, k: number): boolean => (k === 1 ? n === 1 || n >= 3 : n >= 2);
+
+export function toggleEmphasis(doc: string, from: number, to: number, mark: "*" | "**"): EmphasisEdit {
+	const k = mark.length;
+	if (from > to) [from, to] = [to, from];
+	// no selection: off inside a marked span (or between an empty pair), else an empty pair with the cursor inside
+	if (from === to) {
+		const ls = doc.lastIndexOf("\n", from - 1) + 1;
+		const le = doc.indexOf("\n", from) === -1 ? doc.length : doc.indexOf("\n", from);
+		const line = doc.slice(ls, le);
+		const at = from - ls;
+		const nb = STAR_RUN(line, at, -1);
+		const na = STAR_RUN(line, at, 1);
+		if (nb === na && carries(nb, k) && nb >= k && (at - nb === 0 || line[at - nb - 1] !== "*")) {
+			return { changes: [{ from: from - k, to: from + k, insert: "" }], anchor: from - k, head: from - k };
+		}
+		const span = spanAround(line, at, k);
+		if (span) {
+			const changes = [{ from: ls + span.from, to: ls + span.from + k, insert: "" }, { from: ls + span.to - k, to: ls + span.to, insert: "" }];
+			return { changes, anchor: from - k, head: from - k };
+		}
+		return { changes: [{ from, to, insert: mark + mark }], anchor: from + k, head: from + k };
+	}
+	const changes: EmphasisEdit["changes"] = [];
+	let anchor = from;
+	let head = to;
+	// each line's part of the selection, without the spaces at its edges
+	const parts: { a: number; b: number }[] = [];
+	for (let s = from; s <= to; ) {
+		const nl = doc.indexOf("\n", s);
+		const e = nl === -1 || nl > to ? to : nl;
+		let a = s;
+		let b = e;
+		while (a < b && /\s/.test(doc[a]!)) a++;
+		while (b > a && /\s/.test(doc[b - 1]!)) b--;
+		if (b > a) parts.push({ a, b });
+		if (nl === -1 || nl >= to) break;
+		s = nl + 1;
+	}
+	if (!parts.length) return { changes: [], anchor: from, head: to };
+	// off when every part already carries the mark: the stars at each edge, inside the selection or right outside it
+	// (a selection may take its marks along, or one of them); the k stars nearest the words go
+	const state = parts.map(({ a, b }) => {
+		const inL = STAR_RUN(doc, a, 1);
+		const inR = STAR_RUN(doc, b, -1);
+		const words = a + inL < b - inR;
+		const left = inL + STAR_RUN(doc, a, -1);
+		const right = inR + STAR_RUN(doc, b, 1);
+		return { a, b, inL, inR, on: words && carries(Math.min(left, right), k) && left >= k && right >= k };
+	});
+	const off = state.every((p) => p.on);
+	for (const p of state) {
+		if (off) changes.push({ from: p.a + p.inL - k, to: p.a + p.inL, insert: "" }, { from: p.b - p.inR, to: p.b - p.inR + k, insert: "" });
+		else changes.push({ from: p.a, to: p.a, insert: mark }, { from: p.b, to: p.b, insert: mark });
+	}
+	// the selection keeps the same words selected: their first and last character, mapped through the changes
+	const first = state[0]!;
+	const last = state[state.length - 1]!;
+	const start = off ? first.a + first.inL : first.a;
+	const end = off ? last.b - last.inR : last.b;
+	const map = (pos: number, before: boolean): number => {
+		let d = 0;
+		for (const c of changes) {
+			if (c.to < pos || (c.to === pos && c.from < pos)) d += c.insert.length - (c.to - c.from);
+			else if (c.from === pos && c.to === pos && before) d += c.insert.length;
+		}
+		return pos + d;
+	};
+	anchor = map(start, true);
+	head = map(end, false);
+	return { changes, anchor, head };
+}
+
+// The marked span (`*words*` / `**words**`) around a cursor at `at` in `line`, or null.
+function spanAround(line: string, at: number, k: number): { from: number; to: number } | null {
+	const re = k === 2 ? /\*\*(?!\s)([^*\n]+?)(?<!\s)\*\*/g : /(?<!\*)\*(?!\s|\*)([^*\n]+?)(?<!\s|\*)\*(?!\*)/g;
+	let m: RegExpExecArray | null;
+	while ((m = re.exec(line))) {
+		if (at > m.index && at < m.index + m[0].length) return { from: m.index, to: m.index + m[0].length };
+	}
+	return null;
+}
