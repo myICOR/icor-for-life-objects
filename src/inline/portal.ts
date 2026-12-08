@@ -16,7 +16,7 @@ import { dayLabel, isLate } from "../daylabel";
 import { keyHints, statusGlyph } from "../icor-kit";
 import { avatarInto } from "../ui";
 import { IMAGE_OR_DAY, aixExcerpt, aixSection, nestKey, nestPath, nestVerdict, objectWords } from "./logic";
-import { aloneOnLine, elbowGeometry, titledEmbedAt, markerRevealed, listContinue, linkRevealed, foldMention, nearestMention, remapOpen, unfoldMention, basename, dateMention, matchFolded, matchWords, mentionOpen, pillDay, wikilinks, sameButBlankLines, displayName, formatDate, linkFieldFor, splitNote, withBody, wordsChanged, writingEnd } from "./logic";
+import { aloneOnLine, elbowGeometry, titledEmbedAt, titledBefore, toggleEmphasis, markerRevealed, listContinue, linkRevealed, foldMention, nearestMention, remapOpen, unfoldMention, basename, dateMention, matchFolded, matchWords, mentionOpen, pillDay, wikilinks, sameButBlankLines, displayName, formatDate, linkFieldFor, splitNote, withBody, wordsChanged, writingEnd } from "./logic";
 
 export const refreshPortals = StateEffect.define<null>();
 // a pill's object, opened under its line (and folded away again)
@@ -131,6 +131,19 @@ export function objectsExtension(plugin: InlineObjects): Extension {
 			const f = plugin.store.resolve(tl[4]!.trim(), from);
 			const t = typed(f);
 			if (f && t && f.path !== from) parts.push({ kind: "titled", rel: text.lastIndexOf(tl[3]!), len: tl[3]!.length, path: f.path, typeId: t, text: tl[3]! });
+		}
+		// 2.0.1: the same line with words written on after its embed ("Steve Huynh ![[Steve Huynh]] posted…") is still
+		// titled: the embed right after its object's title is its glyph, never a second name or Obsidian's embed card
+		if (!parts.length && text.includes("![[")) {
+			const EM = /!\[\[([^\]|#^]+)(?:\|([^\]]*))?\]\]/g;
+			let e: RegExpExecArray | null;
+			while ((e = EM.exec(text))) {
+				const f = plugin.store.resolve(e[1]!.trim(), from);
+				const t = typed(f);
+				if (!f || !t || f.path === from) continue;
+				if (!titledBefore(text, e.index, e[2] || titleOf(plugin, f, ""))) continue;
+				parts.push({ kind: "titled", rel: e.index, len: e[0].length, path: f.path, typeId: t, text: e[0] });
+			}
 		}
 		const em = EMBED_LINE.exec(text);
 		if (em) {
@@ -1812,11 +1825,13 @@ export class PortalEditor {
 		});
 		sc.register([], "F2", () => (me().editTitle(), false));
 
-		const wrapWith = (mark: string) => () => {
+		// 2.0.1: on and off again, as in a note; never marks piled up (toggleEmphasis)
+		const wrapWith = (mark: "*" | "**") => () => {
 			const v = me().view;
 			if (!v) return false;
 			const r = v.state.selection.main;
-			v.dispatch({ changes: [{ from: r.from, insert: mark }, { from: r.to, insert: mark }], selection: { anchor: r.from + mark.length, head: r.to + mark.length } });
+			const e = toggleEmphasis(v.state.doc.toString(), r.anchor, r.head, mark);
+			if (e.changes.length) v.dispatch({ changes: e.changes, selection: { anchor: e.anchor, head: e.head }, userEvent: "input.format" });
 			return false;
 		};
 		sc.register(["Mod"], "b", wrapWith("**"));
@@ -2727,7 +2742,7 @@ function look(doc: Text, selection: EditorSelection, focused: boolean, ctx: Look
 			if (row) items.push({ from: line.from, to: line.from, d: Decoration.line({ class: "iio-taskrow" }) });
 			// a line that became an object inside this one (its words, then the embed at its end, 1.18.0): the words are
 			// its title, so the embed is drawn as the type's glyph alone, never a second copy of the words
-			const tag = !row && m[1] === "!" && titledEmbedAt(line.text) === m.index;
+			const tag = !row && m[1] === "!" && (titledEmbedAt(line.text) === m.index || titledBefore(line.text, m.index, m[3] || info.title));
 			items.push({ from: x, to: y, d: Decoration.replace({ widget: new NestedPill(m[2]!.trim(), m[3] || "", ctx.open.has(key), pluginRef ? taskDay(pluginRef, info.path, ctx.base) : "", row, row && !!pluginRef && taskDone(pluginRef, info.path), tag, key) }) });
 			if (ctx.open.has(key) && !opened.has(key)) {
 				opened.add(key);
