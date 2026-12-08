@@ -1,6 +1,6 @@
 {
   "name": "icor-for-life-objects",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "private": true,
   "description": "Work with your notes as connected objects, the ICOR way. Create any type from its template, link the right kind of note and see what a note connects to. Part of the ICOR for Life suite. Works best with the free ICOR for Life folder from myicor.com.",
   "author": "Paperless Movement S.L.",
@@ -18,6 +18,9 @@
   "devDependencies": {
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.13",
     "@eslint/css": "^2.0.0",
     "@types/node": "^24.0.0",
     "esbuild": "^0.28.2",

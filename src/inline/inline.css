@@ -243,8 +243,8 @@ body .iio-strip input[type="text"].iio-field__input:focus-visible {
 
 .iio-portal__body .iio-link {
 	color: var(--link-color);
-	text-decoration: underline;
-	text-decoration-color: var(--ik-border-2, currentColor);
+	--iio-link-line: underline var(--ik-border-2, currentColor);
+	text-decoration: var(--iio-link-line);
 	text-underline-offset: 3px;
 }
 
@@ -1026,8 +1026,8 @@ body.is-mobile .iio-portal__keys.iio-portal__keys.iio-portal__keys {
 
 /* one head style for every type: no box behind the title (it read as "still selected" when the pointer rested there) */
 .iio-portal__title:hover {
-	text-decoration: underline;
-	text-decoration-color: var(--text-faint);
+	--iio-title-line: underline var(--text-faint);
+	text-decoration: var(--iio-title-line);
 	text-underline-offset: 3px;
 }
 
@@ -1152,8 +1152,8 @@ body .iio-toast__action {
 	box-shadow: none;
 	color: var(--ik-on-solid-accent, var(--ik-on-solid, var(--text-normal)));
 	font: 600 14px var(--ik-font-body, var(--font-interface));
-	text-decoration: underline;
-	text-decoration-thickness: 2px;
+	--iio-action-line: underline 2px;
+	text-decoration: var(--iio-action-line);
 	text-underline-offset: 3px;
 	cursor: pointer;
 }
@@ -1564,11 +1564,11 @@ body .iio-portal-slot > .iio-portal.is-titled {
 	position: absolute;
 }
 
-/* ==== 0.14.1: lists inside an object read as Obsidian's lists; a list line that became an object is one box ==== */
+/* ==== 0.14.1: lists inside an object read as Obsidian's lists; a list line that became an object is one box ====
+   (a bullet's first line is never indented: Obsidian sets text-indent 0 on every child of an editor line) */
 .iio-portal__body .iio-bullet {
 	display: inline-block;
 	width: 1.4em;
-	text-indent: 0;
 	text-align: left;
 	color: var(--list-marker-color, var(--text-faint));
 }
@@ -1736,7 +1736,7 @@ body .iio-portal-slot > .iio-portal.is-titled {
 	box-shadow: none;
 	border: 0;
 }
-.cm-line.iio-taskrow .iio-pill.is-selected .iio-pill__title { text-decoration: underline; text-decoration-color: var(--ik-border-2, var(--background-modifier-border)); text-underline-offset: 4px; }
+.cm-line.iio-taskrow .iio-pill.is-selected .iio-pill__title { --iio-pill-line: underline var(--ik-border-2, var(--background-modifier-border)); text-decoration: var(--iio-pill-line); text-underline-offset: 4px; }
 .cm-line.iio-taskrow .iio-check-round {
 	width: 16px;
 	height: 16px;
@@ -2274,9 +2274,8 @@ body .iio-portal.is-active .iio-portal__body .cm-placeholder {
 .iio-pill .iio-pill__title,
 .markdown-rendered a.internal-link.iio-read-pill .iio-pill__title {
 	color: var(--ik-text, var(--text-normal));
-	text-decoration: underline;
-	text-decoration-color: var(--ik-border-2, var(--background-modifier-border));
-	text-decoration-thickness: 1px;
+	--iio-pill-line: underline var(--ik-border-2, var(--background-modifier-border)) 1px;
+	text-decoration: var(--iio-pill-line);
 	text-underline-offset: 4px;
 	transition: text-decoration-color var(--ik-quick, 140ms ease-out);
 }
@@ -2295,7 +2294,7 @@ body .iio-portal.is-active .iio-portal__body .cm-placeholder {
 .iio-pill.is-selected .iio-pill__title,
 .markdown-rendered a.internal-link.iio-read-pill:hover .iio-pill__title,
 .markdown-rendered a.internal-link.iio-read-pill.is-twin .iio-pill__title {
-	text-decoration-color: var(--ik-text-2, var(--text-muted));
+	--iio-pill-line: underline var(--ik-text-2, var(--text-muted)) 1px;
 }
 
 .iio-pill__chev {
@@ -2323,9 +2322,8 @@ body .iio-portal.is-active .iio-portal__body .cm-placeholder {
 	border-radius: 0;
 	background: none;
 	color: var(--ik-text, var(--text-normal));
-	text-decoration: underline;
-	text-decoration-color: var(--ik-border-2, var(--background-modifier-border));
-	text-decoration-thickness: 1px;
+	--iio-date-line: underline var(--ik-border-2, var(--background-modifier-border)) 1px;
+	text-decoration: var(--iio-date-line);
 	text-underline-offset: 4px;
 }
 
@@ -2334,7 +2332,7 @@ body .iio-portal.is-active .iio-portal__body .cm-placeholder {
 }
 
 .iio-datechip:hover {
-	text-decoration-color: var(--ik-text-2, var(--text-muted));
+	--iio-date-line: underline var(--ik-text-2, var(--text-muted)) 1px;
 }
 
 /* ---- reading view: the same layout, nothing to edit ---- */
@@ -2735,14 +2733,14 @@ body .iio-portal.is-active.has-inner-active > .iio-portal__body .cm-content > .c
 }
 .iio-portal__stubopen {
 	color: var(--ik-text-1, var(--text-normal));
-	text-decoration: underline;
-	text-decoration-color: var(--ik-border-2, var(--background-modifier-border));
+	--iio-stub-line: underline var(--ik-border-2, var(--background-modifier-border));
+	text-decoration: var(--iio-stub-line);
 	text-underline-offset: 3px;
 	cursor: pointer;
 }
 .iio-portal__stubopen:hover,
 .iio-portal__stubopen:focus-visible {
-	text-decoration-color: currentcolor;
+	text-decoration: underline;
 }
 body .iio-portal.iio-portal--stub > .iio-portal__head {
 	display: none;

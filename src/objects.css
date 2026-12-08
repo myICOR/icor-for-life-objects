@@ -115,7 +115,7 @@
 
 /* the day, line by line: the words wrap; a line that links somewhere shows its chips on their own row under the words,
    so they never sit on the text, at any panel width (3.0 qualification, F5) */
-.ico-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--size-4-2, 8px); row-gap: var(--size-4-1, 4px); min-height: 32px; padding: var(--size-4-1, 4px) var(--size-4-2, 8px); border-radius: var(--ik-r-row, 8px); transition: background-color var(--ik-quick, 140ms ease); }
+.ico-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-4-1, 4px) var(--size-4-2, 8px); min-height: 32px; padding: var(--size-4-1, 4px) var(--size-4-2, 8px); border-radius: var(--ik-r-row, 8px); transition: background-color var(--ik-quick, 140ms ease); }
 .ico-line:hover { background: var(--ik-fill, var(--background-modifier-hover)); }
 .ico-line__text { flex: 1 1 0; min-width: 0; font-size: var(--ik-t-ui, 13.5px); line-height: 1.4; overflow-wrap: anywhere; }
 .ico-line.has-links .ico-line__text { flex-basis: 100%; }
@@ -216,7 +216,7 @@ button.ik-chip.ico-date-badge:hover { color: var(--ik-text, var(--text-normal));
 .ico-carried { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--size-2-3, 6px); margin-left: var(--size-2-3, 6px); padding-left: 10px; border-left: 1px solid var(--ik-border, var(--background-modifier-border)); }
 .ico-carried__label { color: var(--ik-text-3, var(--text-faint)); font-size: var(--ik-t-meta, 12px); }
 .ico-type-badge.ico-carried__item.is-over { opacity: 0.55; }
-.ico-type-badge.ico-carried__item.is-over > span:last-child { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ico-c) 50%, transparent); }
+.ico-type-badge.ico-carried__item.is-over > span:last-child { --ico-over-line: line-through color-mix(in srgb, var(--ico-c) 50%, transparent); text-decoration: var(--ico-over-line); }
 
 /* a dated object's title as words: the file name is hidden until the title is focused to rename it */
 .inline-title[data-ico-title]:not(:focus) { font-size: 0; }
@@ -522,9 +522,9 @@ body { --ico-day: var(--ik-glow-input, var(--color-blue)); --ico-day-text: var(-
 .ico-mn__snip { margin-top: var(--size-4-1, 4px); color: var(--ik-text-2, var(--text-muted)); overflow-wrap: anywhere; }
 .ico-mn__link, .ico-mn__day { white-space: nowrap; }
 .ico-mn__self { color: var(--ik-text, var(--text-normal)); font-weight: 600; }
-.ico-mn__link, .ico-mn__day { color: var(--ik-text, var(--text-normal)); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ico-c, var(--ik-text-2, var(--text-muted))) 45%, transparent); text-underline-offset: 3px; }
+.ico-mn__link, .ico-mn__day { color: var(--ik-text, var(--text-normal)); --ico-mn-line: underline color-mix(in srgb, var(--ico-c, var(--ik-text-2, var(--text-muted))) 45%, transparent); text-decoration: var(--ico-mn-line); text-underline-offset: 3px; }
 .ico-mn__link { --ico-c: var(--place, var(--ik-text-2, var(--text-muted))); }
-.ico-mn__day { text-decoration-color: var(--ik-border-2, var(--background-modifier-border)); }
+.ico-mn__day { --ico-mn-line: underline var(--ik-border-2, var(--background-modifier-border)); }
 .ico-mn__licon { display: inline-flex; vertical-align: -2px; margin-right: 3px; color: var(--ico-c, var(--ik-text-2, var(--text-muted))); }
 .ico-mn__day .ico-mn__licon { color: var(--ik-place-input, var(--color-blue)); }
 .ico-mn__licon svg { width: 13px; height: 13px; }
@@ -891,9 +891,8 @@ body.ico-typed-on a.internal-link[data-ico-type] {
   --link-decoration-color: var(--ik-border-2, var(--background-modifier-border));
   --link-decoration-hover-color: var(--ik-text-2, var(--text-muted));
   color: var(--ik-text, var(--text-normal));
-  text-decoration-line: underline;
-  text-decoration-color: var(--ik-border-2, var(--background-modifier-border));
-  text-decoration-thickness: 1px;
+  --ico-link-line: underline var(--ik-border-2, var(--background-modifier-border)) 1px;
+  text-decoration: var(--ico-link-line);
   text-underline-offset: 4px;
   border-radius: var(--ik-r-xs, 4px);
   transition: background-color var(--ik-quick, 140ms ease), text-decoration-color var(--ik-quick, 140ms ease);
@@ -901,16 +900,15 @@ body.ico-typed-on a.internal-link[data-ico-type] {
 /* while writing, Obsidian draws the link's underline on .cm-underline, the parent of the typed words */
 body.ico-typed-on .cm-hmd-internal-link > .cm-underline:has(> .ico-typed) {
   color: var(--ik-text, var(--text-normal));
-  text-decoration-line: underline;
-  text-decoration-color: var(--ik-border-2, var(--background-modifier-border));
-  text-decoration-thickness: 1px;
+  --ico-link-line: underline var(--ik-border-2, var(--background-modifier-border)) 1px;
+  text-decoration: var(--ico-link-line);
   text-underline-offset: 4px;
 }
-body.ico-typed-on .cm-hmd-internal-link > .cm-underline:has(> .ico-typed):hover { text-decoration-color: var(--ik-text-2, var(--text-muted)); }
+body.ico-typed-on .cm-hmd-internal-link > .cm-underline:has(> .ico-typed):hover { --ico-link-line: underline var(--ik-text-2, var(--text-muted)) 1px; }
 body.ico-typed-on .ico-typed[data-ico-type]:hover,
 body.ico-typed-on a.internal-link[data-ico-type]:hover {
   background: var(--ik-fill, var(--background-modifier-hover));
-  text-decoration-color: var(--ik-text-2, var(--text-muted));
+  --ico-link-line: underline var(--ik-text-2, var(--text-muted)) 1px;
 }
 body.ico-typed-on .ico-typed-icon,
 body.ico-typed-on a.internal-link[data-ico-type]::before {
@@ -958,13 +956,12 @@ button.ik-chip.ico-type-badge.is-unknown { color: var(--ik-bad, var(--text-error
 .metadata-link-inner.internal-link.ico-typed-pill {
   line-height: 22px;
   color: var(--ik-text, var(--text-normal));
-  text-decoration: underline;
-  text-decoration-color: var(--ik-border-2, var(--background-modifier-border));
-  text-decoration-thickness: 1px;
+  --ico-link-line: underline var(--ik-border-2, var(--background-modifier-border)) 1px;
+  text-decoration: var(--ico-link-line);
   text-underline-offset: 4px;
 }
 .multi-select-pill.ico-typed-pill:hover > .multi-select-pill-content,
-.metadata-link-inner.internal-link.ico-typed-pill:hover { text-decoration-color: var(--ik-text-2, var(--text-muted)); background: var(--ik-fill, var(--background-modifier-hover)); }
+.metadata-link-inner.internal-link.ico-typed-pill:hover { --ico-link-line: underline var(--ik-text-2, var(--text-muted)) 1px; background: var(--ik-fill, var(--background-modifier-hover)); }
 .multi-select-pill.ico-typed-pill::before,
 .metadata-link-inner.internal-link.ico-typed-pill::before { width: 13px; height: 13px; margin-inline-end: 4px; }
 
@@ -986,14 +983,15 @@ button.ik-chip.ico-type-badge.is-unknown { color: var(--ik-bad, var(--text-error
 .ico-day-pill.is-today .ico-day-pill__text {
   border-bottom: 0;
   color: var(--ik-text, var(--text-normal));
-  text-decoration: underline;
-  text-decoration-color: var(--ik-border-2, var(--background-modifier-border));
-  text-decoration-thickness: 1px;
+  --ico-daypill-style: solid;
+  --ico-daypill-colour: var(--ik-border-2, var(--background-modifier-border));
+  --ico-daypill-line: underline var(--ico-daypill-style) var(--ico-daypill-colour) 1px;
+  text-decoration: var(--ico-daypill-line);
   text-underline-offset: 4px;
 }
-.ico-day-pill.is-unwritten .ico-day-pill__text { text-decoration-style: dashed; }
+.ico-day-pill.is-unwritten .ico-day-pill__text { --ico-daypill-style: dashed; }
 .ico-day-pill:hover { background: var(--ik-fill, var(--background-modifier-hover)); color: var(--ik-text, var(--text-normal)); }
-.ico-day-pill:hover .ico-day-pill__text { text-decoration-color: var(--ik-text-2, var(--text-muted)); }
+.ico-day-pill:hover .ico-day-pill__text { --ico-daypill-colour: var(--ik-text-2, var(--text-muted)); }
 .ico-mn__day .ico-mn__licon { color: var(--ik-text-3, var(--text-faint)); }
 
 /* ─── the linked mentions block, calm (1.17.0, ICOR-75) ───
@@ -1039,7 +1037,7 @@ button.ik-chip.ico-type-badge.is-unknown { color: var(--ik-bad, var(--text-error
 .ico-mn__time, .ico-mn__k { color: var(--ik-text-2, var(--text-muted)); font-size: var(--ik-t-meta, 12px); }
 .ico-mn__snip { margin-top: var(--size-4-1, 4px); color: var(--ik-text-2, var(--text-muted)); font-size: var(--ik-t-ui, 13.5px); line-height: 20px; }
 .ico-mn__self { color: var(--ik-text, var(--text-normal)); font-weight: 400; }
-.ico-mn__link, .ico-mn__day { color: var(--ik-text, var(--text-normal)); text-decoration-color: var(--ik-border-2, var(--background-modifier-border)); text-underline-offset: 4px; }
+.ico-mn__link, .ico-mn__day { color: var(--ik-text, var(--text-normal)); --ico-mn-line: underline var(--ik-border-2, var(--background-modifier-border)); text-underline-offset: 4px; }
 .ico-mn__licon { color: var(--ico-c, var(--ik-text-3, var(--text-faint))); }
 @media (pointer: coarse) { .ico-mn__group, .ico-mn__group.is-folded, .ico-mn__row--one { min-height: var(--ik-touch, 44px); } .ico-mn__head > .ik-icon-btn.ico-mn__find { width: var(--ik-touch, 44px); height: var(--ik-touch, 44px); } }
 

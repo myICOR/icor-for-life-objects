@@ -15,7 +15,7 @@
  *
  * Row events (bubbling, cancelable, on the row): icor-daily:key {key}: the owner that drew the row acts and calls
  * preventDefault. Nothing is imported from Obsidian: its Scope, Platform and setIcon come in through useObsidian. */
-import { docOf, drawIcon, kitObsidian, kitQuiet, winOf } from './settings';
+import { docOf, newEl, drawIcon, kitObsidian, kitQuiet, winOf } from './settings';
 import { CONTEXT_DAY_PART, contextRegistry, kitHome, mainWin, stepIndex, type ContextCtx } from './context';
 
 /* ─── the pure parts ─────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -136,7 +136,7 @@ interface Appish {
 /* ─── small DOM helpers (through the element's own document: pop-out windows) ─────────────────────────────────────── */
 
 function mk<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
-  const e = docOf(parent).createElement(tag);
+  const e = newEl(parent, tag);
   if (cls) e.className = cls;
   if (text !== undefined) e.textContent = text;
   parent.appendChild(e);
