@@ -1,11 +1,11 @@
-import { MarkdownView, Notice, Scope, TFile, debounce, setIcon, type View } from 'obsidian';
+import { MarkdownView, Notice, Platform, Scope, TFile, debounce, prepareFuzzySearch, setIcon, type View } from 'obsidian';
 import type ObjectsPlugin from './main';
 import { createObject } from './create';
-import { pickRow } from './pickrow';
+import { noteTitle } from './titles';
 import { addTypeOption } from './edittype';
-import { button, field, hints, inkRoot } from './ui';
+import { badgeIn, button, footTop, hints, inkRoot } from './ui';
 import {
-  currentValues, fieldLabel, linkRows, linkName, mustConnect, noun, optionRows, pickerFor, toggleLink, toggleValue,
+  currentValues, dropPlace, fieldLabel, linkRows, linkName, mustConnect, noun, nounPlural, optionRows, pickerFor, toggleLink, toggleValue,
   type PickRow, type Picker,
 } from './core';
 
@@ -46,16 +46,15 @@ class OptionPicker {
     this.options = picker.kind === 'choice' ? [...picker.options] : [];
     shown.picker?.close();
     shown.picker = this;
-    const what = picker.kind === 'link' ? noun(picker.to, plugin.store.label(picker.to)) : '';
-    // a float of the kit: the search as its field, the rows as its rows, the keys as keys in the foot
-    this.el = inkRoot(document.body.createDiv({ cls: 'ik-float ico-picker', attr: { role: 'dialog', 'aria-label': fieldLabel(picker.field) } }));
-    const head = this.el.createDiv({ cls: 'ico-picker__head' });
-    head.createSpan({ cls: 'ico-picker__title', text: fieldLabel(picker.field) });
-    if (picker.many) head.createSpan({ cls: 'ico-picker__note', text: 'Several' });
-    this.placeholder = picker.kind === 'link' ? `Find or create ${article(what)} ${what}` : 'Find or add an option';
-    this.input = field(this.el, { type: 'text', spellcheck: 'false', placeholder: this.placeholder }, { icon: 'search', cls: 'ico-picker__search' });
-    this.list = this.el.createDiv({ cls: 'ico-picker__list', attr: { role: 'listbox' } });
-    hints(this.el.createDiv({ cls: 'ico-picker__keys' }), [[['↑', '↓'], 'move'], [['↵'], picker.many ? 'tick' : 'pick'], [['esc'], picker.many ? 'done' : 'close']]);
+    // INKLINERL's picker (kit 1.4.0): a filter field on top with a rule under it, dense rows (glyph, label, count, a check
+    // on the chosen one), the keys in a quiet foot; the field's name is its accessible name, not a heading
+    this.el = inkRoot(document.body.createDiv({ cls: 'ik-picker ico-picker', attr: { role: 'dialog', 'aria-label': fieldLabel(picker.field) } }));
+    this.placeholder = picker.kind === 'link' ? `Filter ${nounPlural(picker.to, plugin.store.label(picker.to))}…` : 'Filter or add an option…';
+    const filter = this.el.createDiv({ cls: 'ik-picker__filter' });
+    setIcon(filter.createSpan({ cls: 'ik-picker__icon' }), 'search');
+    this.input = filter.createEl('input', { cls: 'ik-picker__input', attr: { type: 'text', spellcheck: 'false', placeholder: this.placeholder, 'aria-label': fieldLabel(picker.field) } });
+    this.list = this.el.createDiv({ cls: 'ik-picker__list ico-picker__list', attr: { role: 'listbox' } });
+    hints(this.el, [[['↑', '↓'], 'choose'], [['↵'], picker.many ? 'tick' : 'set'], [['esc'], picker.many ? 'done' : 'close']], true).addClass('ico-picker__keys');
     this.input.addEventListener('input', () => { this.at = 0; this.draw(true); });
     // the picker's own keys, above whatever is open (a form's Enter, a modal's Esc)
     this.scope = new Scope(plugin.app.scope);
@@ -85,18 +84,41 @@ class OptionPicker {
     this.draw(false);
   }
 
+  /** how many notes link to each note, for the count on a link's row: from the vault index (1.24.0); a row with no
+   *  note behind it by its name, read once when the picker opens */
+  private counts: Map<string, number> | null = null;
+  private countOf(name: string, file?: TFile): number {
+    if (file) return this.plugin.index.backlinkCount(file.path);
+    if (!this.counts) {
+      this.counts = new Map();
+      const all = this.plugin.app.metadataCache.resolvedLinks;
+      for (const src in all) for (const dest in all[src]) {
+        const n = dest.replace(/^.*\//, '').replace(/\.md$/, '');
+        this.counts.set(n, (this.counts.get(n) ?? 0) + 1);
+      }
+    }
+    return this.counts.get(name) ?? 0;
+  }
+
   /** the notes a link field can point to, read once when the picker opens */
-  private notes: { name: string; type: string | null; folder?: string }[] | null = null;
+  private notes: { name: string; type: string | null; folder?: string; title?: string; file?: TFile }[] | null = null;
 
   private computeRows(): PickRow[] {
     const q = this.input.value;
-    if (this.picker.kind === 'choice') return optionRows(this.options, this.cur, q);
+    if (this.picker.kind === 'choice') return optionRows(this.options, this.cur, q, prepareFuzzySearch);
     const store = this.plugin.store;
-    this.notes ??= store.notesOfKind(this.picker.to).map((f) => ({ name: f.basename, type: store.typeOf(f), folder: f.parent?.path ?? '' }));
-    const rows = linkRows(this.notes, this.cur, q, !!createWay(this.plugin, this.picker.to));
+    this.notes ??= store.notesOfKind(this.picker.to).map((f) => ({ name: f.basename, type: store.typeOf(f), folder: f.parent?.path ?? '', title: noteTitle(this.plugin.app, store, f), file: f }));
+    const canCreate = !!createWay(this.plugin, this.picker.to);
+    let rows = linkRows(this.notes, this.cur, q, canCreate, prepareFuzzySearch);
     // a long list shows its first matches; the new note stays the last row
     const last = rows[rows.length - 1];
-    return rows.length <= 60 ? rows : [...rows.slice(0, 59), ...(last?.kind === 'create' ? [last] : [])];
+    if (rows.length > 60) rows = [...rows.slice(0, 59), ...(last?.kind === 'create' ? [last] : [])];
+    // nothing typed: one link reads "No goal" first (checked while empty), and "New goal…" closes the list
+    if (!q.trim()) {
+      if (!this.picker.many) rows = [{ kind: 'none', value: '', on: !currentValues(this.cur).length }, ...rows];
+      if (canCreate) rows = [...rows, { kind: 'create', value: '' }];
+    }
+    return rows;
   }
 
   /** `fresh`: the rows are worked out again (typed, picked); else only the selection moved. */
@@ -109,60 +131,63 @@ class OptionPicker {
     }
     if (!fresh) {
       // only the selection moved: the rows stay (a click in progress keeps its row)
-      Array.from(this.list.children).forEach((el, i) => { el.toggleClass('is-sel', i === this.at); el.setAttr('aria-selected', String(i === this.at)); });
+      Array.from(this.list.querySelectorAll('.ik-picker__item')).forEach((el, i) => { el.toggleClass('is-sel', i === this.at); el.setAttr('aria-selected', String(i === this.at)); });
       this.list.querySelector('.is-sel')?.scrollIntoView({ block: 'nearest' });
       return;
     }
     this.list.empty();
-    if (!this.rows.length) this.list.createDiv({ cls: 'ik-meta ico-picker__empty', text: this.picker.kind === 'link' ? 'No note of that kind yet.' : 'No options yet. Type one to add it.' });
+    if (!this.rows.length) this.list.createDiv({ cls: 'ik-picker__empty ico-picker__empty', text: this.picker.kind === 'link' ? 'No note of that kind yet.' : 'No options yet. Type one to add it.' });
     this.rows.forEach((r, i) => this.row(r, i));
     this.list.querySelector('.is-sel')?.scrollIntoView({ block: 'nearest' });
   }
 
   private row(r: PickRow, i: number) {
     const p = this.picker, store = this.plugin.store;
-    const el = this.list.createDiv({ cls: 'ik-row ik-row--dense ico-picker__row', attr: { role: 'option', 'aria-selected': String(i === this.at) } });
+    if (r.kind === 'create' && !r.value && this.list.childElementCount) this.list.createDiv({ cls: 'ik-picker__sep' });
+    const el = this.list.createDiv({ cls: 'ik-picker__item ico-picker__row', attr: { role: 'option', 'aria-selected': String(i === this.at) } });
     el.toggleClass('is-sel', i === this.at);
     el.toggleClass('is-on', !!r.on);
-    const mark = el.createSpan({ cls: 'ico-picker__mark' });
-    const text = el.createSpan({ cls: 'ico-picker__text' });
-    const hint = el.createSpan({ cls: 'ico-picker__hint' });
-    if (r.kind === 'option' && p.kind === 'link') {
-      // a note: its type's icon in its colour, as in the @ menu; several: a box to tick first, one: a check at the end
-      // INKLINE's picker row, compact: the type's icon in its colour, the name, the folder when it is not the type's
-      // own, the type when it is another than the field's (a kind of it)
+    const what = p.kind === 'link' ? noun(p.to, store.label(p.to)) : '';
+    const check = () => setIcon(el.createSpan({ cls: 'ik-picker__check' }), 'check');
+    if (r.kind === 'none') {
+      el.addClass('is-quiet');
+      setIcon(el.createSpan({ cls: 'ik-picker__icon' }), 'x');
+      el.createSpan({ cls: 'ik-picker__label', text: `No ${what}` });
+      if (r.on) check();
+    } else if (r.kind === 'option' && p.kind === 'link') {
+      // a note: its type's badge, its title, its folder when not the type's own, its type when another than the field's
+      // (a kind of it), how many notes link to it; several: a box to tick first; one: a check at the end
       const type = r.hint ?? p.to;
-      if (p.many) { mark.addClass('is-box'); if (r.on) setIcon(mark, 'check'); } else mark.remove();
-      const folder = this.notes?.find((n) => n.name === r.value)?.folder ?? '';
+      if (p.many) { const box = el.createSpan({ cls: 'ico-picker__mark is-box' }); if (r.on) setIcon(box, 'check'); }
+      const note = this.notes?.find((n) => n.name === r.value), folder = note?.folder ?? '';
       const home = store.schema.types[type]?.folder ?? '';
-      const look = pickRow(el, store, { name: r.value, type, path: folder && folder !== home ? folder : '', badge: type !== p.to ? store.label(type) : '' }, true);
-      el.insertBefore(look, text);
-      text.remove();
-      hint.remove();
-      if (!p.many && r.on) setIcon(el.createSpan({ cls: 'ico-picker__mark ico-picker__on' }), 'check');
+      const icon = el.createSpan({ cls: 'ik-picker__icon' });
+      if (store.schema.types[type]) badgeIn(icon, store, type, 20, note?.file); else setIcon(icon, store.icon(type));
+      el.createSpan({ cls: 'ik-picker__label', text: note?.title ?? r.value });
+      const meta = [type !== p.to ? store.label(type) : '', folder && folder !== home ? folder : ''].filter(Boolean).join(' · ');
+      if (meta) el.createSpan({ cls: 'ico-picker__meta', text: meta });
+      el.createSpan({ cls: 'ik-picker__count', text: String(this.countOf(r.value, note?.file)) });
+      if (!p.many && r.on) check();
     } else if (r.kind === 'option') {
-      if (p.many) mark.addClass('is-box');
-      if (r.on) setIcon(mark, 'check');
-      text.setText(r.value);
+      if (p.many) { const box = el.createSpan({ cls: 'ico-picker__mark is-box' }); if (r.on) setIcon(box, 'check'); }
+      el.createSpan({ cls: 'ik-picker__label', text: r.value });
+      if (!p.many && r.on) check();
     } else if (r.kind === 'add') {
-      el.addClass('is-create');
-      setIcon(mark, 'plus');
-      text.setText(this.replacing ? `Add “${r.value}” as an option, instead of “${this.replacing}”` : `Add “${r.value}” as an option`);
+      setIcon(el.createSpan({ cls: 'ik-picker__icon' }), 'plus');
+      el.createSpan({ cls: 'ik-picker__label', text: this.replacing ? `Add “${r.value}” as an option, instead of “${this.replacing}”` : `Add “${r.value}” as an option` });
     } else if (r.kind === 'create') {
-      el.addClass('is-create');
-      setIcon(mark, 'plus');
-      const what = p.kind === 'link' ? noun(p.to, store.label(p.to)) : '';
-      text.setText(`New ${what} “${r.value}”${p.kind === 'link' && createWay(this.plugin, p.to) === 'form' ? '…' : ''}`);
+      el.addClass('is-quiet');
+      setIcon(el.createSpan({ cls: 'ik-picker__icon' }), 'plus');
+      el.createSpan({ cls: 'ik-picker__label', text: r.value ? `New ${what} “${r.value}”${p.kind === 'link' && createWay(this.plugin, p.to) === 'form' ? '…' : ''}` : `New ${what}…` });
     } else {
-      // a value outside the list: left as it is until you say
+      // a value outside the list: left as it is until you say (a word, never red)
       el.addClass('is-off');
-      setIcon(mark, 'alert-circle');
-      text.setText(r.value);
-      const what = p.kind === 'link' ? noun(p.to, store.label(p.to)) : '';
-      hint.setText(this.replacing === r.value ? 'Pick what replaces it' : p.kind === 'link' ? `Not ${article(what)} ${what}` : 'Not in the options');
+      setIcon(el.createSpan({ cls: 'ik-picker__icon' }), 'circle-dashed');
+      el.createSpan({ cls: 'ik-picker__label', text: r.value });
+      el.createSpan({ cls: 'ico-picker__meta', text: this.replacing === r.value ? 'Pick what replaces it' : p.kind === 'link' ? `Not ${article(what)} ${what}` : 'Not in the options' });
       const acts = el.createSpan({ cls: 'ico-picker__acts' });
       const act = (label: string, fn: () => void) => {
-        const b = button(acts, label, { small: true, cls: 'ico-picker__act' });
+        const b = button(acts, label, { small: true, kind: 'ghost', cls: 'ico-picker__act' });
         b.addEventListener('mousedown', (ev) => ev.preventDefault());
         b.addEventListener('click', (ev) => { ev.stopPropagation(); fn(); });
       };
@@ -172,7 +197,8 @@ class OptionPicker {
         act('Replace…', () => this.startReplace(r.value));
       } else act('Remove', () => { void this.unlink(r.value); });
     }
-    el.addEventListener('mousedown', (ev) => ev.preventDefault());   // the search keeps the focus
+    if (r.kind === 'none' && this.rows.length > 1) this.list.createDiv({ cls: 'ik-picker__sep' });
+    el.addEventListener('mousedown', (ev) => ev.preventDefault());   // the filter keeps the focus
     el.addEventListener('click', () => { this.at = i; void this.choose(r); });
     el.addEventListener('mousemove', () => { if (this.at !== i) { this.at = i; this.draw(false); } });
   }
@@ -187,14 +213,23 @@ class OptionPicker {
     this.input.focus();
   }
 
-  /** Below the property, or above it when there is no room; inside the window. */
+  /** Below the property, or above it when there is no room; inside the window, and in a dialog never over its foot
+   *  (its keys and buttons, run 3 #3). */
   private place() {
+    // a phone: a sheet along the bottom, whatever the row's place (it may sit in a drawer that is closed)
+    if (Platform.isPhone || (window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 600)) { this.el.addClass('ico-picker--sheet'); return; }
     const a = this.anchor, gap = 4, pad = 8;
     const w = Math.min(Math.max(a.width, 280), window.innerWidth - 2 * pad);
     const x = Math.min(Math.max(pad, a.left), window.innerWidth - w - pad);
+    this.el.removeClass('ico-picker--capped');
     this.el.setCssProps({ '--ico-x': `${x}px`, '--ico-y': `${a.bottom + gap}px`, '--ico-w': `${w}px` });
+    const dialogs = document.querySelectorAll('.modal.ico-modal');
+    const foot = footTop(dialogs[dialogs.length - 1] ?? null);
     const h = this.el.offsetHeight;
-    if (a.bottom + gap + h > window.innerHeight - pad && a.top - gap - h > pad) this.el.setCssProps({ '--ico-y': `${a.top - gap - h}px` });
+    const p = dropPlace({ top: a.top, bottom: a.bottom, height: h, foot, viewH: window.innerHeight, gap, pad });
+    if (p.max !== null) { this.el.setCssProps({ '--ico-max': `${p.max}px` }); this.el.addClass('ico-picker--capped'); }
+    const shown = p.max === null ? h : Math.min(h, p.max);
+    if (p.side === 'above') this.el.setCssProps({ '--ico-y': `${a.top - gap - shown}px` });
   }
 
   /** Optimistic: the list shows the pick at once, the note follows; a failure puts it back with a word. */
@@ -225,6 +260,11 @@ class OptionPicker {
 
   private async choose(r: PickRow) {
     const p = this.picker;
+    if (r.kind === 'none') {
+      if (r.on) { this.close(); return; }
+      await this.apply(() => null, true);
+      return;
+    }
     if (r.kind === 'option') {
       // the one value again: nothing to change
       if (!p.many && r.on && !this.replacing) { this.close(); return; }
@@ -260,7 +300,7 @@ class OptionPicker {
     if (this.picker.kind !== 'link') return;
     const to = this.picker.to, way = createWay(this.plugin, to);
     const link = (f: TFile) => this.pickValue(f.basename);
-    if (way === 'form') {
+    if (way === 'form' || !name.trim()) {
       this.close();
       this.plugin.newObject(to, name, null, async (f) => { await link(f); });
       return;
@@ -374,8 +414,9 @@ export class OptionPickers {
     const el = node.instanceOf(Element) ? node : node.parentElement;
     const value = el?.closest<HTMLElement>('.metadata-property-value');
     const row = value?.closest<HTMLElement>('.metadata-property[data-property-key]');
-    // links stay links (a click opens the note), a pill's × still removes it
-    if (!value || !row || el?.closest('a, .internal-link, .metadata-link-inner, .multi-select-pill-remove-button, .clickable-icon')) return null;
+    // links stay links (a click opens the note), a pill's × still removes it; a value-with-a-menu button (Objects' own
+    // .ico-choice on a fresh note's row, ICOR Journal's Type) opens its menu, never this list over it (1.22.1)
+    if (!value || !row || el?.closest('a, .internal-link, .metadata-link-inner, .multi-select-pill-remove-button, .clickable-icon, .ik-choice')) return null;
     const file = fileOf(), key = row.getAttribute('data-property-key') ?? '';
     if (!file || !key) return null;
     const fm = this.plugin.app.metadataCache.getFileCache(file)?.frontmatter ?? {};

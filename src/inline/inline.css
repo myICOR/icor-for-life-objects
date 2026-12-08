@@ -1,0 +1,2978 @@
+/* ICOR Objects: inline objects (1.9.0, from the prototype ICOR Inline Objects 0.14.2). INKLINE: flat, hairline outlines, one marker per view (the field you are in). */
+
+.iio-dot {
+	display: inline-block;
+	width: 7px;
+	height: 7px;
+	border-radius: 999px;
+	background: var(--iio-type, var(--text-faint));
+	flex: none;
+}
+
+/* the type badge: a small uppercase word with the type's dot; the word carries the meaning, the colour only helps */
+.iio-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 1px 7px 1px 6px;
+	border: 1px solid var(--ik-border-2, var(--background-modifier-border));
+	border-radius: var(--ik-r-chip, 6px);
+	font-family: var(--ik-font-body, var(--font-interface));
+	font-size: var(--ik-t-meta, 12px);
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	line-height: 16px;
+	color: var(--text-muted);
+	white-space: nowrap;
+	vertical-align: 1px;
+}
+
+.iio-badge--link {
+	margin-right: 6px;
+	cursor: pointer;
+	transition: background-color var(--ik-quick, 140ms ease-out), color var(--ik-quick, 140ms ease-out);
+}
+
+.iio-badge--link:hover,
+.iio-badge.is-button:hover {
+	background: var(--ik-fill, var(--background-modifier-hover));
+	color: var(--text-normal);
+}
+
+.iio-badge--link.is-static {
+	cursor: default;
+}
+
+.iio-badge--link.is-static:hover {
+	background: none;
+	color: var(--text-muted);
+}
+
+.iio-badge.is-button {
+	cursor: pointer;
+}
+
+/* ---- the suggestion list after # ---- */
+
+.iio-sugg {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.iio-sugg__label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.iio-sugg--type .iio-sugg__label {
+	color: var(--text-normal);
+	font-weight: 500;
+}
+
+.iio-sugg__hint {
+	flex: none;
+	font-size: var(--ik-t-meta, 12px);
+	color: var(--text-faint);
+}
+
+.iio-sugg__hash {
+	width: 7px;
+	text-align: center;
+	color: var(--text-faint);
+}
+
+.iio-sugg--tag .iio-sugg__label {
+	color: var(--text-muted);
+}
+
+.suggestion-item.iio-sugg--first-tag {
+	margin-top: 5px;
+	position: relative;
+}
+
+.suggestion-item.iio-sugg--first-tag::before {
+	content: "";
+	position: absolute;
+	left: 8px;
+	right: 8px;
+	top: -3px;
+	border-top: 1px solid var(--ik-border, var(--background-modifier-border));
+}
+
+/* ---- the quick fields strip, right under the object ---- */
+
+.iio-strip {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 20px;
+	margin: 6px 0 12px;
+	padding: 10px 14px;
+	border: 1px solid var(--ik-border-2, var(--background-modifier-border));
+	border-radius: var(--ik-r-row, 8px);
+	background: var(--ik-fill, var(--background-secondary));
+	font-family: var(--ik-font-body, var(--font-interface));
+	font-size: var(--ik-t-ui, 13.5px);
+	line-height: 1.4;
+	cursor: default;
+}
+
+.iio-field {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+}
+
+.iio-field__label {
+	font-size: var(--ik-t-meta, 12px);
+	font-weight: 600;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--text-faint);
+	white-space: nowrap;
+}
+
+.iio-strip input[type="text"].iio-field__input {
+	width: auto;
+	height: 26px;
+	padding: 0 8px;
+	border: 1px solid var(--ik-border-2, var(--background-modifier-border));
+	border-radius: var(--ik-r-chip, 6px);
+	background: var(--background-primary);
+	color: var(--text-normal);
+	font: inherit;
+	box-shadow: none;
+	transition: border-color var(--ik-quick, 140ms ease-out);
+}
+
+.iio-strip .iio-field__input::placeholder {
+	color: var(--text-faint);
+}
+
+/* the field you are typing in: the theme's focus colour (never the marker) */
+body .iio-strip input[type="text"].iio-field__input:focus,
+body .iio-strip input[type="text"].iio-field__input:focus-visible {
+	border-color: var(--ik-focus, var(--text-muted));
+	box-shadow: none;
+	outline: none;
+}
+
+.iio-strip__keys {
+	margin-left: auto;
+	font-size: var(--ik-t-meta, 12px);
+	color: var(--text-faint);
+	white-space: nowrap;
+}
+
+/* ---- the portal: the object's body, written in where it is embedded ---- */
+
+.iio-portal {
+	margin: 6px 0;
+	border: 1px solid var(--ik-border, var(--background-modifier-border));
+	border-radius: var(--ik-r-row, 8px);
+	padding: 8px 14px 10px;
+	transition: border-color var(--ik-quick, 140ms ease-out);
+	cursor: text;
+}
+
+.iio-portal:hover {
+	border-color: var(--ik-border-2, var(--background-modifier-border-hover));
+}
+
+.iio-portal.is-active {
+	border-color: var(--ik-focus, var(--text-muted));
+}
+
+.iio-portal__head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 4px;
+	font-family: var(--ik-font-body, var(--font-interface));
+}
+
+.iio-portal__title {
+	font-size: var(--ik-t-ui, 13.5px);
+	font-weight: 600;
+	color: var(--text-normal);
+	cursor: pointer;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.iio-portal__title:hover {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.iio-portal__body .cm-editor {
+	background: transparent;
+	font-family: var(--font-text);
+	font-size: var(--font-text-size, 16px);
+	line-height: var(--line-height-normal, 1.5);
+	color: var(--text-normal);
+}
+
+.iio-portal__body .cm-editor.cm-focused {
+	outline: none;
+}
+
+.iio-portal__body .cm-content {
+	padding: 2px 0;
+	caret-color: var(--text-normal);
+}
+
+.iio-portal__body .cm-line {
+	padding: 0;
+}
+
+.iio-portal__body .cm-cursor {
+	border-left-color: var(--text-normal);
+}
+
+.iio-portal__body .iio-li {
+	padding-left: 0;
+}
+
+.iio-portal__body .iio-link {
+	color: var(--link-color);
+	text-decoration: underline;
+	text-decoration-color: var(--ik-border-2, currentColor);
+	text-underline-offset: 3px;
+}
+
+.iio-portal__body .iio-tag {
+	color: var(--text-muted);
+}
+
+.cm-tooltip.iio-portal-tip {
+	z-index: var(--layer-popover);
+	padding: 4px;
+	color: var(--text-normal);
+	box-shadow: var(--shadow-s);
+}
+
+.cm-tooltip.iio-portal-tip > ul {
+	max-height: 260px;
+	font-family: var(--ik-font-body, var(--font-interface));
+}
+
+.cm-tooltip.iio-portal-tip > ul > li {
+	padding: 4px 8px;
+	border-radius: var(--ik-r-chip, 6px);
+}
+
+.cm-tooltip.iio-portal-tip > ul > li[aria-selected] {
+	background: var(--ik-fill-2, var(--background-modifier-hover));
+	color: var(--text-normal);
+}
+
+.cm-tooltip.iio-portal-tip .cm-completionDetail {
+	margin-left: 10px;
+	font-style: normal;
+	font-size: var(--ik-t-meta, 12px);
+	color: var(--text-faint);
+}
+
+.cm-tooltip.iio-portal-tip {
+	border: 1px solid var(--ik-border-2, var(--background-modifier-border));
+	border-radius: var(--ik-r-row, 8px);
+	background: var(--background-primary);
+	font-family: var(--ik-font-body, var(--font-interface));
+	font-size: var(--ik-t-ui, 13.5px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.iio-badge--link,
+	.iio-strip .iio-field__input,
+	.iio-portal {
+		transition: none;
+	}
+}
+
+/* ---- the type menu after # (drawn by the plugin; the # waits in place until a choice is made) ---- */
+
+.iio-pending {
+	color: var(--text-muted);
+}
+
+.cm-tooltip.iio-menu,
+.cm-tooltip:has(> .iio-menu) {
+	border: none;
+	background: transparent;
+}
+
+.iio-menu.suggestion-container {
+	position: relative;
+	width: 380px;
+	padding: 4px;
+	background-color: var(--background-primary);
+	border: 1px solid var(--ik-border-2, var(--background-modifier-border));
+	border-radius: var(--ik-r-row, 8px);
+	box-shadow: var(--shadow-s);
+	max-height: 360px;
+	display: flex;
+	flex-direction: column;
+	z-index: var(--layer-popover);
+}
+
+.iio-menu .suggestion {
+	overflow-y: auto;
+	flex: 1 1 auto;
+}
+
+.iio-menu .prompt-instructions {
+	flex: none;
+	display: flex;
+	flex-wrap: nowrap;
+	justify-content: flex-start;
+	gap: 14px;
+	padding: 8px 10px 4px;
+	margin-top: 4px;
+	border-top: 1px solid var(--ik-border, var(--background-modifier-border));
+	font-size: var(--ik-t-meta, 12px);
+	color: var(--text-faint);
+}
+
+.iio-menu .prompt-instruction {
+	white-space: nowrap;
+}
+
+.iio-menu .prompt-instruction-command {
+	margin-right: 6px;
+}
+
+/* ---- v2: objects in the note. A pill for a link, a portal for an embed. The type is said by its icon and colour
+   (the icon has the type's name for screen readers); no word label. ---- */
+
+.iio-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	color: var(--iio-type, var(--text-muted));
+}
+
+.iio-icon svg {
+	width: 14px;
+	height: 14px;
+	stroke-width: 2;
+}
+
+.iio-pill {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	max-width: 100%;
+	padding: 0 7px 0 5px;
+	border: 1px solid var(--ik-border-2, var(--background-modifier-border));
+	border-radius: var(--ik-r-chip, 6px);
+	background: var(--ik-fill, transparent);
+	line-height: 1.55;
+	vertical-align: baseline;
+	cursor: pointer;
+	transition: background-color var(--ik-quick, 140ms ease-out), border-color var(--ik-quick, 140ms ease-out);
+}
+
+.iio-pill:hover {
+	background: var(--ik-fill-2, var(--background-modifier-hover));
+}
+
+.iio-pill__title {
+	color: var(--text-normal);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.iio-pill.is-selected,
+.iio-portal.is-selected {
+	border-color: var(--ik-focus, var(--text-muted));
+	background: var(--ik-fill-2, var(--background-modifier-hover));
+}
+
+/* the faint "+ field" chips: only on hover, or when the cursor is next to the object */
+.iio-chips {
+	display: none;
+	gap: 6px;
+	font-family: var(--ik-font-body, var(--font-interface));
+	font-size: var(--ik-t-meta, 12px);
+	line-height: 1.4;
+}
+
+
+
+.iio-obj:hover > .iio-chips,
+.iio-obj.is-near > .iio-chips,
+.iio-portal:hover .iio-chips,
+.iio-portal.is-near .iio-chips,
+.iio-portal.is-active .iio-chips {
+	display: inline-flex;
+}
+
+.iio-chip {
+	padding: 1px 7px;
+	border: 1px dashed var(--ik-border-2, var(--background-modifier-border));
+	border-radius: var(--ik-r-chip, 6px);
+	color: var(--text-faint);
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.iio-chip:hover {
+	color: var(--text-normal);
+	border-style: solid;
+}
+
+.iio-portal__foot {
+	min-height: 0;
+	margin-top: 4px;
+}
+
+.iio-portal__date {
+	font-size: var(--ik-t-meta, 12px);
+	color: var(--text-faint);
+	cursor: pointer;
+}
+
+.iio-portal__head .iio-icon svg {
+	width: 15px;
+	height: 15px;
+}
+
+.iio-portal__body .iio-bullet {
+	display: inline-block;
+	width: 1.1em;
+	color: var(--text-faint);
+}
+
+.iio-portal__body .iio-h {
+	font-family: var(--ik-font-display, var(--font-interface));
+	font-weight: 600;
+	color: var(--text-normal);
+	font-size: 1em;
+	letter-spacing: 0;
+}
+
+.iio-portal__body .iio-link--raw {
+	text-decoration: none;
+}
+
+.iio-strip .iio-field.is-readonly .iio-field__input {
+	color: var(--text-muted);
+	border-style: dashed;
+}
+
+
+/* ---- v3 ---- */
+
+/* a pill wears its type: the icon, a tinted outline and a faint tint of the type's colour */
+.iio-pill {
+	border-color: color-mix(in srgb, var(--iio-type, var(--text-faint)) 42%, transparent);
+	background: color-mix(in srgb, var(--iio-type, transparent) 9%, transparent);
+}
+
+.iio-pill:hover {
+	background: color-mix(in srgb, var(--iio-type, transparent) 16%, transparent);
+}
+
+.iio-pill.is-selected {
+	border-color: var(--iio-type, var(--ik-focus, var(--text-muted)));
+	background: color-mix(in srgb, var(--iio-type, transparent) 22%, transparent);
+}
+
+.iio-portal {
+	border-left: 2px solid color-mix(in srgb, var(--iio-type, var(--text-faint)) 55%, transparent);
+}
+
+/* the pill's empty fields sit in its own row, after it */
+.iio-obj {
+	display: inline;
+}
+
+.iio-obj > .iio-chips {
+	margin-left: 6px;
+	vertical-align: baseline;
+}
+
+.iio-portal__head {
+	flex-wrap: wrap;
+}
+
+.iio-portal__foot {
+	margin: 0 0 0 4px;
+}
+
+.iio-fieldsbtn {
+	display: inline-flex;
+	align-items: center;
+	margin-left: 2px;
+	padding: 2px;
+	color: var(--text-faint);
+	cursor: pointer;
+}
+
+.iio-fieldsbtn svg {
+	width: 14px;
+	height: 14px;
+}
+
+.iio-field__hint {
+	font-size: var(--ik-t-meta, 12px);
+	color: var(--text-faint);
+	white-space: nowrap;
+}
+
+/* the portal draws what Live Preview draws */
+.iio-portal__body .iio-strong {
+	font-weight: 700;
+}
+
+.iio-portal__body .iio-em {
+	font-style: italic;
+}
+
+.iio-portal__body .iio-code {
+	font-family: var(--font-monospace);
+	font-size: var(--code-size, 0.88em);
+	padding: 1px 4px;
+	border-radius: 4px;
+	background: var(--code-background, var(--ik-fill, transparent));
+}
+
+.iio-portal__body .iio-check {
+	margin: 0 6px 0 0;
+	vertical-align: -2px;
+	cursor: pointer;
+}
+
+.iio-portal__body .iio-task.is-done {
+	color: var(--text-muted);
+	text-decoration: line-through;
+}
+
+.iio-portal__body .iio-picture img {
+	display: block;
+	max-width: 100%;
+	max-height: 320px;
+	margin: 6px 0;
+	border-radius: var(--ik-r-row, 8px);
+}
+
+/* ---- v4: the open object and its properties ---- */
+
+.iio-portal {
+	border-left-width: 1px;
+	border-color: var(--ik-border-2, var(--background-modifier-border));
+	padding: 10px 14px 10px;
+}
+
+/* inside the object: the theme's focus colour and the lit edge (never the marker) */
+.iio-portal.is-active {
+	border-color: var(--ik-focus, var(--text-muted));
+	box-shadow: var(--ik-edge, none);
+}
+
+.iio-portal.is-unfolded {
+	margin: 4px 0 8px;
+}
+
+.iio-portal__head {
+	min-height: 24px;
+}
+
+.iio-portal__keys {
+	display: none;
+	margin-left: auto;
+	gap: 12px;
+	font-size: var(--ik-t-meta, 12px);
+	color: var(--text-faint);
+}
+
+.iio-portal.is-active .iio-portal__keys {
+	display: inline-flex;
+}
+
+.iio-portal__key {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.iio-portal__props {
+	position: relative;
+	margin: 6px -6px 6px;
+	padding-bottom: 6px;
+	border-bottom: 1px solid var(--ik-border, var(--background-modifier-border));
+}
+
+.iio-props {
+	position: relative;
+	outline: none;
+	font-family: var(--ik-font-body, var(--font-interface));
+	font-size: var(--ik-t-ui, 13.5px);
+}
+
+.iio-prop {
+	display: flex;
+	align-items: center;
+	min-height: 32px;
+	padding: 3px 6px;
+	border-radius: var(--ik-r-row, 8px);
+	cursor: pointer;
+}
+
+.iio-prop:hover {
+	background: var(--ik-fill, var(--background-modifier-hover));
+}
+
+/* the row you are on: a soft lit fill with a ring, shown while the properties have the focus */
+.iio-props:focus-within .iio-prop.is-sel {
+	background: var(--ik-fill, var(--background-modifier-hover));
+	box-shadow: inset 0 0 0 1px var(--ik-border-2, var(--background-modifier-border));
+}
+
+.iio-prop__label {
+	flex: none;
+	width: 120px;
+	color: var(--text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.iio-prop__value {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	color: var(--text-normal);
+}
+
+.iio-prop__add {
+	color: var(--text-faint);
+}
+
+.iio-prop__note {
+	margin-left: 8px;
+	font-size: var(--ik-t-meta, 12px);
+	color: var(--text-faint);
+}
+
+.iio-prop.is-readonly {
+	cursor: default;
+}
+
+.iio-pchip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 22px;
+	padding: 0 7px;
+	border-radius: var(--ik-r-chip, 6px);
+	background: var(--ik-fill, var(--background-modifier-hover));
+	box-shadow: inset 0 0 0 1px var(--ik-border, var(--background-modifier-border));
+	white-space: nowrap;
+}
+
+.iio-pchip:has(.iio-icon) {
+	padding-left: 5px;
+}
+
+/* editing a value: the row turns into a plain input; only the picked suggestion is lit */
+.iio-prop.is-editing {
+	background: none;
+	box-shadow: inset 0 0 0 1px var(--ik-focus, var(--text-muted));
+}
+
+body .iio-props input[type="text"].iio-prop__input {
+	flex: 1;
+	min-width: 8em;
+	height: 24px;
+	padding: 0 2px;
+	border: none;
+	background: none;
+	box-shadow: none;
+	color: var(--text-normal);
+	font: inherit;
+	outline: none;
+}
+
+.iio-props__list {
+	position: absolute;
+	left: 126px;
+	right: 0;
+	z-index: 20;
+	padding: 4px;
+	border-radius: var(--ik-r-md, 12px);
+	background: var(--ik-surface-2, var(--background-primary));
+	box-shadow: var(--ik-float, var(--shadow-s));
+}
+
+.iio-props__list.is-empty {
+	display: none;
+}
+
+.iio-props__item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 30px;
+	padding: 0 8px;
+	border-radius: var(--ik-r-row, 8px);
+	cursor: pointer;
+}
+
+.iio-props__item.is-sel {
+	background: var(--ik-fill, var(--background-modifier-hover));
+	box-shadow: inset 0 0 0 1px var(--ik-border, var(--background-modifier-border));
+}
+
+.iio-props__itemlabel {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.iio-props__itemhint {
+	flex: none;
+	font-size: var(--ik-t-meta, 12px);
+	color: var(--text-faint);
+}
+
+.iio-pill.is-open {
+	border-color: var(--iio-type, var(--ik-focus, var(--text-muted)));
+}
+
+/* the properties block itself never wears a focus ring: the row you are on shows where you are */
+body .iio-portal .iio-props:focus,
+body .iio-portal .iio-props:focus-visible {
+	outline: none;
+	box-shadow: none;
+}
+
+/* v4 review fixes */
+.iio-portal {
+	overflow: visible;
+	margin: 8px 0;
+}
+
+.iio-portal__props,
+.iio-props {
+	overflow: visible;
+}
+
+.iio-props__list {
+	z-index: 50;
+}
+
+.iio-portal__done {
+	margin-left: auto;
+	padding: 2px 10px;
+	border-radius: var(--ik-r-btn, 10px);
+	background: var(--ik-fill-2, var(--background-modifier-hover));
+	font-size: var(--ik-t-ui, 13.5px);
+	cursor: pointer;
+}
+
+body.is-mobile .iio-portal__keys.iio-portal__keys.iio-portal__keys {
+	display: none;
+}
+
+.iio-portal__body .cm-placeholder {
+	color: var(--text-faint);
+}
+
+/* the slot holds the space between objects; nothing inside is clipped (the list of matches may reach past it) */
+.iio-portal-slot {
+	padding: 5px 0;
+	/* eslint-disable-next-line css/no-important -- Obsidian sets this on every block of the editor with !important */
+	contain: none !important;
+	overflow: visible;
+}
+
+.iio-portal-slot > .iio-portal {
+	margin: 0;
+}
+
+/* Obsidian paints each block of the editor in its own box; the object lets its list of matches reach past it */
+.markdown-source-view.mod-cm6 .cm-content > .iio-portal-slot.iio-portal-slot.iio-portal-slot[contenteditable="false"] {
+	/* eslint-disable-next-line css/no-important -- Obsidian sets this on every block of the editor with !important */
+	contain: none !important;
+}
+
+/* ---- 0.5: folding ---- */
+
+.iio-portal__chev,
+.iio-props__chev,
+.iio-pill__chev {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	color: var(--text-faint);
+	cursor: pointer;
+	border-radius: var(--ik-r-chip, 6px);
+	transition: color var(--ik-quick, 140ms ease-out), background-color var(--ik-quick, 140ms ease-out);
+}
+
+.iio-portal__chev {
+	width: 20px;
+	height: 20px;
+	margin-left: -4px;
+}
+
+.iio-portal__chev:hover,
+.iio-props__summary:hover .iio-props__chev {
+	color: var(--text-normal);
+	background: var(--ik-fill, var(--background-modifier-hover));
+}
+
+.iio-portal__chev svg,
+.iio-props__chev svg,
+.iio-pill__chev svg {
+	width: 14px;
+	height: 14px;
+}
+
+.iio-props__summary {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 28px;
+	padding: 2px 6px;
+	border-radius: var(--ik-r-row, 8px);
+	cursor: pointer;
+	font-size: var(--ik-t-ui, 13.5px);
+}
+
+.iio-props__summary:hover {
+	background: var(--ik-fill, var(--background-modifier-hover));
+}
+
+.iio-props__line {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--text-muted);
+}
+
+.iio-props__line.is-empty,
+.iio-props__line.is-label {
+	color: var(--text-faint);
+}
+
+.iio-props.is-folded + * {
+	margin-top: 0;
+}
+
+.iio-pill.is-closed .iio-pill__chev {
+	margin-left: 2px;
+	margin-right: -3px;
+}
+
+.iio-npill {
+	cursor: pointer;
+}
+
+/* 0.5 review fixes: one close control at the top right, hints by place, a closed object is one quiet row */
+.iio-portal__close {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	margin-left: 8px;
+	border-radius: var(--ik-r-chip, 6px);
+	color: var(--text-faint);
+	cursor: pointer;
+	flex: none;
+}
+
+.iio-portal__keys + .iio-portal__close,
+.iio-portal:not(.is-active) .iio-portal__close {
+	margin-left: auto;
+}
+
+.iio-portal.is-active .iio-portal__keys + .iio-portal__close {
+	margin-left: 8px;
+}
+
+.iio-portal__close:hover {
+	color: var(--text-normal);
+	background: var(--ik-fill, var(--background-modifier-hover));
+}
+
+.iio-portal__close svg {
+	width: 15px;
+	height: 15px;
+}
+
+
+.iio-portal__date {
+	margin-left: 2px;
+}
+
+.iio-closed-row {
+	padding: 3px 0;
+}
+
+.iio-pill.is-closed {
+	cursor: pointer;
+}
+
+/* ---- 0.5.1: one list style for the type menu and the @ / [[ list (INKLINE list rows, keys as keycaps) ---- */
+
+.iio-list.suggestion-container,
+.cm-tooltip.iio-list {
+	min-width: 360px;
+	width: 360px;
+	padding: 4px;
+	border: none;
+	border-radius: var(--ik-r-md, 12px);
+	background: var(--ik-surface-2, var(--background-primary));
+	box-shadow: var(--ik-float, var(--shadow-s));
+	font-family: var(--ik-font-body, var(--font-interface));
+	font-size: var(--ik-t-ui, 13.5px);
+}
+
+.cm-tooltip.iio-list > ul {
+	max-height: 280px;
+	padding: 0;
+	font-family: inherit;
+}
+
+.iio-list .iio-list__row,
+.cm-tooltip.iio-list > ul > li.iio-list__row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 32px;
+	padding: 0 10px;
+	border-radius: var(--ik-r-row, 8px);
+	color: var(--text-normal);
+	line-height: 1.3;
+}
+
+.iio-list .iio-list__row.is-selected,
+.cm-tooltip.iio-list > ul > li.iio-list__row[aria-selected] {
+	background: var(--ik-fill, var(--background-modifier-hover));
+	box-shadow: inset 0 0 0 1px var(--ik-border, var(--background-modifier-border));
+	color: var(--text-normal);
+}
+
+.cm-tooltip.iio-list .cm-completionLabel {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cm-tooltip.iio-list .cm-completionDetail {
+	margin-left: auto;
+	font-style: normal;
+	font-size: var(--ik-t-meta, 12px);
+	color: var(--text-faint);
+}
+
+.iio-list .iio-icon svg {
+	width: 14px;
+	height: 14px;
+}
+
+/* the type menu's and the @ / [[ list's foot: the kit's quiet key hints (ICOR-33), one hairline above */
+.iio-list .ik-hints.iio-list__foot {
+	margin-top: 4px;
+}
+
+/* inside an object: a soft focus outline (the focus colour at half strength over the lit edge), never the marker */
+.iio-portal.is-active {
+	border-color: color-mix(in srgb, var(--ik-focus, var(--text-muted)) 45%, transparent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--ik-focus, var(--text-muted)) 8%, transparent);
+}
+
+/* ---- 0.6 ---- */
+
+/* the head: the title once, one line, "…" when long; never wraps */
+.iio-portal__head {
+	flex-wrap: nowrap;
+	min-width: 0;
+}
+
+.iio-portal__title {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: text;
+	border-radius: var(--ik-r-chip, 6px);
+	padding: 0 2px;
+}
+
+/* one head style for every type: no box behind the title (it read as "still selected" when the pointer rested there) */
+.iio-portal__title:hover {
+	text-decoration: underline;
+	text-decoration-color: var(--text-faint);
+	text-underline-offset: 3px;
+}
+
+.iio-portal__date {
+	flex: none;
+	white-space: nowrap;
+}
+
+.iio-portal__close {
+	margin-left: auto;
+}
+
+body .iio-portal__head input[type="text"].iio-portal__titleinput {
+	width: 100%;
+	min-width: 12em;
+	height: 24px;
+	padding: 0 4px;
+	border: none;
+	border-radius: var(--ik-r-chip, 6px);
+	background: var(--ik-fill, var(--background-modifier-hover));
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ik-focus, var(--text-muted)) 45%, transparent);
+	color: var(--text-normal);
+	font: inherit;
+	font-weight: 600;
+	outline: none;
+}
+
+/* the keys: the kit's quiet key hints (ICOR-33) at the bottom right, only while inside */
+.iio-portal__hints {
+	display: none;
+	justify-content: flex-end;
+	min-width: 0;
+	margin-top: 4px;
+}
+
+/* one hint row only: the object the cursor is in (an object holding an open one inside it shows none), and one
+   set of keys in it, for where the cursor is (renaming replaces the set, never adds to it) */
+.iio-portal.is-active > .iio-portal__hints {
+	display: flex;
+}
+
+.iio-portal.is-active.has-inner-active > .iio-portal__hints {
+	display: none;
+}
+
+.iio-portal__hints > .ik-hints.iio-portal__keyset {
+	display: none;
+}
+
+.iio-portal.is-active:not(.is-in-props):not(.is-in-title) > .iio-portal__hints > .is-in-words,
+.iio-portal.is-active.is-in-props:not(.is-in-title) > .iio-portal__hints > .is-in-props,
+.iio-portal.is-active.is-in-title > .iio-portal__hints > .is-in-title {
+	display: flex;
+}
+
+body.is-mobile .iio-portal__hints.iio-portal__hints.iio-portal__hints {
+	display: none;
+}
+
+/* the old head hint row is gone */
+.iio-portal__keys.iio-portal__keys.iio-portal__keys {
+	display: none;
+}
+
+/* after a rename: a quiet offer next to the pill */
+.iio-pill__offer {
+	margin-left: 6px;
+	padding: 0 6px;
+	border-radius: var(--ik-r-chip, 6px);
+	font-size: var(--ik-t-meta, 12px);
+	color: var(--text-muted);
+	background: var(--ik-fill, var(--background-modifier-hover));
+	cursor: pointer;
+}
+
+.iio-pill__offer:hover {
+	color: var(--text-normal);
+}
+
+/* ---- 0.7: the message after making or undoing an object (INKLINE toast), bottom right, clear of the note ---- */
+.iio-toast {
+	position: fixed;
+	right: 16px;
+	bottom: 44px;
+	z-index: var(--layer-notice, 50);
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	max-width: 300px;
+	min-height: 46px;
+	padding: 0 10px 0 14px;
+	border-radius: var(--ik-r-md, 12px);
+	background: var(--ik-solid, var(--background-primary));
+	color: var(--ik-on-solid, var(--text-normal));
+	box-shadow: inset 0 0 0 1px var(--ik-border-2, var(--background-modifier-border)), var(--shadow-l);
+	font: 500 14px var(--ik-font-body, var(--font-interface));
+	line-height: 1.35;
+}
+
+.iio-toast__icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--ik-on-solid-accent, var(--ik-on-solid, var(--text-normal)));
+}
+
+.iio-toast__icon svg {
+	width: 16px;
+	height: 16px;
+}
+
+.iio-toast__text {
+	padding: 10px 0;
+}
+
+body .iio-toast__action {
+	flex: none;
+	margin-left: 4px;
+	padding: 6px 10px;
+	border: 0;
+	border-radius: 8px;
+	background: none;
+	box-shadow: none;
+	color: var(--ik-on-solid-accent, var(--ik-on-solid, var(--text-normal)));
+	font: 600 14px var(--ik-font-body, var(--font-interface));
+	text-decoration: underline;
+	text-decoration-thickness: 2px;
+	text-underline-offset: 3px;
+	cursor: pointer;
+}
+
+body .iio-toast__action:hover,
+body .iio-toast__action:active {
+	background: var(--ik-fill-2, var(--background-modifier-hover));
+}
+
+/* Obsidian's own preview of an embed, under an object that is already drawn (closed to its tag, or open) */
+.markdown-source-view.mod-cm6 .cm-content > .internal-embed.iio-no-preview.iio-no-preview.iio-no-preview {
+	display: none;
+}
+
+/* renaming: the field takes the whole head, so the whole title shows while you change it */
+.iio-portal__title:has(> input) {
+	flex: 1 1 auto;
+	overflow: visible;
+}
+
+/* the type menu for a selection (or ⌘⇧O): its filter at the top, typed here and not into the note */
+.iio-menu__filter {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: 32px;
+	margin-bottom: 4px;
+	padding: 0 10px;
+	border-bottom: 1px solid var(--ik-border, var(--background-modifier-border));
+	color: var(--text-normal);
+}
+
+.iio-menu__hash {
+	color: var(--text-faint);
+}
+
+.iio-menu__placeholder {
+	color: var(--text-faint);
+}
+
+/* the key hints only for someone using the keys (see main.ts): a mouse user never sees them */
+body:not(.iio-keys) .iio-portal .iio-portal__hints.iio-portal__hints.iio-portal__hints {
+	display: none;
+}
+
+/* the line to write on in an object: "Write…" in the faintest text until you type */
+.iio-portal__body .cm-line.iio-write::before {
+	content: "Write…";
+	position: absolute;
+	color: var(--text-faint);
+	pointer-events: none;
+}
+
+/* a person or object that was a link in a task's words: a small chip inside the task's tag */
+.iio-inchip {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	margin: 0 1px;
+	padding: 0 4px;
+	border-radius: var(--ik-r-chip, 6px);
+	background: var(--ik-fill, var(--background-modifier-hover));
+}
+
+.iio-inchip .iio-icon svg {
+	width: 12px;
+	height: 12px;
+}
+
+/* an object open under its own tag: the tag above shows its name, the head only its icon (and a journal date) */
+.iio-portal__title:empty {
+	display: none;
+}
+
+/* a named journal entry: the date small and muted after its name */
+.iio-portal__head .iio-portal__date {
+	margin-left: 8px;
+	font-size: var(--ik-t-meta, 12px);
+	font-weight: 400;
+	color: var(--text-faint);
+}
+
+/* ---- 0.10: the type list ---- */
+/* solid, a small gap from the line, and never taller than the room either side of the line */
+body .iio-menu.suggestion-container {
+	background-color: var(--background-primary);
+	max-height: min(380px, 42vh);
+	margin: 4px 0;
+}
+
+/* more types below: a fade at the bottom and a thin scrollbar that stays visible */
+.iio-menu .suggestion.has-more {
+	-webkit-mask-image: linear-gradient(to bottom, black calc(100% - 32px), transparent);
+	mask-image: linear-gradient(to bottom, black calc(100% - 32px), transparent);
+}
+
+.iio-menu .suggestion::-webkit-scrollbar {
+	width: 6px;
+}
+
+.iio-menu .suggestion::-webkit-scrollbar-thumb {
+	border-radius: 3px;
+	background: var(--ik-border-2, var(--background-modifier-border));
+}
+
+/* ---- 0.11 ---- */
+/* a task's day on its tag: small and muted after the title */
+.iio-pill__day {
+	margin-left: 6px;
+	font-size: var(--ik-t-meta, 12px);
+	color: var(--text-faint);
+}
+
+/* a closed object with the cursor beside it: a soft focus ring (↵ opens it); never the marker colour */
+.iio-pill.is-closed.has-caret {
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--ik-focus, var(--text-muted)) 40%, transparent);
+}
+
+/* a journal entry's default Kind, quiet */
+.iio-pchip.is-default {
+	color: var(--text-muted);
+	background: transparent;
+}
+
+.iio-pchip__hint {
+	color: var(--text-faint);
+}
+
+/* ==== 0.12: minimal. The line stays the title; an open object is a light box (no header bar, no heavy border):
+   a soft fill and a thin edge in its type's colour; properties one faint row; keys only for keyboard users ==== */
+
+/* every open object: a quiet box */
+body .iio-portal-slot > .iio-portal {
+	border: none;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--iio-type, var(--text-muted)) 4%, transparent);
+	box-shadow: inset 2px 0 0 color-mix(in srgb, var(--iio-type, var(--text-muted)) 45%, transparent);
+	padding: 4px 12px 6px 14px;
+	margin: 2px 0 4px;
+}
+
+body .iio-portal-slot > .iio-portal.is-active {
+	background: color-mix(in srgb, var(--iio-type, var(--text-muted)) 6%, transparent);
+	box-shadow: inset 2px 0 0 color-mix(in srgb, var(--iio-type, var(--text-muted)) 70%, transparent);
+}
+
+body .iio-portal .iio-portal__head {
+	border: none;
+	background: none;
+	padding: 0;
+	min-height: 0;
+	font-size: inherit;
+}
+
+body .iio-portal .iio-portal__title {
+	font-weight: 500;
+	font-size: inherit;
+}
+
+body .iio-portal .iio-portal__close {
+	opacity: 0;
+}
+
+body .iio-portal:hover .iio-portal__close,
+body .iio-portal.is-active .iio-portal__close {
+	opacity: 1;
+}
+
+/* the body of a line that became an object: no head (the line above is its title), the box continues the line's */
+body .iio-portal.is-bare > .iio-portal__head {
+	display: none;
+}
+
+body .iio-portal-slot > .iio-portal.is-titled {
+	margin: 0 0 4px -12px;
+	border-radius: 0 0 8px 8px;
+	padding: 2px 12px 6px 30px;
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.is-open {
+	position: relative;
+	isolation: isolate;
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.is-open::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 0 -12px;
+	z-index: -1;
+	border-radius: 8px 8px 0 0;
+	background: color-mix(in srgb, var(--iio-type) 4%, transparent);
+	box-shadow: inset 2px 0 0 color-mix(in srgb, var(--iio-type) 45%, transparent);
+	pointer-events: none;
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.is-open.iio-box-active::before {
+	background: color-mix(in srgb, var(--iio-type) 6%, transparent);
+	box-shadow: inset 2px 0 0 color-mix(in srgb, var(--iio-type) 70%, transparent);
+}
+
+/* the small type tag at the end of a title line: icon, type word, fold mark; muted */
+.iio-tag {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	margin-left: 2px;
+	padding: 0 5px;
+	border-radius: 5px;
+	font-size: var(--ik-t-meta, 12px);
+	line-height: 1.6;
+	color: var(--text-faint);
+	vertical-align: 1px;
+	cursor: pointer;
+}
+
+.iio-tag:hover,
+.iio-tag.is-selected {
+	color: var(--text-muted);
+	background: var(--ik-fill, var(--background-modifier-hover));
+}
+
+.iio-tag .iio-icon {
+	color: color-mix(in srgb, var(--iio-type) 75%, var(--text-faint));
+}
+
+.iio-tag svg {
+	width: 12px;
+	height: 12px;
+}
+
+.iio-tag__fold {
+	display: inline-flex;
+	opacity: 0.7;
+}
+
+.iio-tag__fold svg {
+	width: 11px;
+	height: 11px;
+}
+
+/* properties: one faint row; empty, it shows only while the pointer or the cursor is in the object */
+body .iio-portal .iio-props {
+	margin: 0 0 2px;
+	border: none;
+}
+
+body .iio-portal .iio-props__summary {
+	min-height: 22px;
+	padding: 0;
+	font-size: var(--ik-t-meta, 12px);
+	color: var(--text-faint);
+	background: none;
+}
+
+body .iio-portal .iio-props.is-folded.is-empty .iio-props__summary {
+	visibility: hidden;
+	height: 0;
+	min-height: 0;
+	overflow: hidden;
+}
+
+body .iio-portal:hover .iio-props.is-folded.is-empty .iio-props__summary,
+body .iio-portal.is-active .iio-props.is-folded.is-empty .iio-props__summary,
+body .iio-portal .iio-props.is-empty:focus-within .iio-props__summary {
+	visibility: visible;
+	height: auto;
+	min-height: 22px;
+}
+
+body .iio-portal .iio-props.is-folded .iio-props__chev {
+	display: none;
+}
+
+body .iio-portal .iio-props.is-folded + .iio-portal__body,
+body .iio-portal .iio-portal__props {
+	border: none;
+}
+
+body .iio-portal .iio-portal__props {
+	border-bottom: none;
+	padding: 0;
+	margin: 0;
+}
+
+/* Obsidian's own preview of the object, drawn inside its title line while the cursor is on it: never shown */
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.iio-titled.iio-titled > .internal-embed {
+	display: none;
+}
+
+/* ==== 0.13: the title row (fold arrow left, type at the right end), task rows, quiet inner boxes ==== */
+.markdown-source-view.mod-cm6 .cm-line.iio-titled {
+	position: relative;
+	padding-right: 110px; /* room for the type at the row's end */
+}
+
+.iio-row {
+	display: contents;
+}
+
+/* the fold arrow: Obsidian's own fold chevron (right-triangle, 10 px, pointing down open and right closed) in the gutter
+   left of the box. Where it sits and how it reacts is set once, in "1.9.4: the fold arrow" at the end of this file. */
+.iio-row__fold {
+	position: absolute;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+}
+
+/* the type at the right end of the title row: icon and word, muted; a click changes the type */
+.iio-row .iio-tag {
+	position: absolute;
+	right: 4px;
+	top: 50%;
+	transform: translateY(-50%);
+	margin: 0;
+}
+
+/* a task row: a round checkbox before the task, its day at the row's right end */
+.iio-check-round {
+	display: inline-block;
+	flex: none;
+	width: 14px;
+	height: 14px;
+	margin-right: 2px;
+	border: 1.5px solid color-mix(in srgb, var(--iio-type, var(--text-muted)) 70%, transparent);
+	border-radius: 50%;
+	cursor: pointer;
+}
+
+.iio-check-round:hover {
+	background: color-mix(in srgb, var(--iio-type, var(--text-muted)) 15%, transparent);
+}
+
+.iio-check-round.is-done {
+	background: var(--iio-type, var(--text-muted));
+	box-shadow: inset 0 0 0 2px var(--background-primary);
+}
+
+.iio-pill.is-done .iio-pill__title {
+	text-decoration: line-through;
+	color: var(--text-muted);
+}
+
+.cm-line.iio-taskrow {
+	position: relative;
+	padding-right: 70px;
+}
+
+.cm-line.iio-taskrow .iio-pill {
+	position: static;
+}
+
+.cm-line.iio-taskrow .iio-pill__day {
+	position: absolute;
+	right: 6px;
+	top: 50%;
+	transform: translateY(-50%);
+	margin: 0;
+}
+
+/* an object under its tag: its name shows only while it is being renamed */
+body .iio-portal.is-bare.is-renaming > .iio-portal__head {
+	display: flex;
+}
+
+/* a task row shows its round checkbox in place of the task icon */
+.cm-line.iio-taskrow .iio-pill > .iio-icon {
+	display: none;
+}
+
+/* a day written in the words: a quiet date chip */
+.iio-datechip {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 0 5px;
+	border-radius: var(--ik-r-chip, 6px);
+	background: var(--ik-fill, var(--background-modifier-hover));
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.iio-datechip__icon {
+	display: inline-flex;
+}
+
+.iio-datechip__icon svg {
+	width: 12px;
+	height: 12px;
+}
+
+/* ==== 0.14 ==== */
+/* the title row and its body read as one box: no gap between them, one background, one left edge */
+.markdown-source-view.mod-cm6 .cm-content > .iio-portal-slot.is-titled-slot {
+	padding-top: 0;
+}
+
+body .iio-portal-slot > .iio-portal.is-titled {
+	margin-top: 0;
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.is-open.cm-active {
+	background-color: transparent;
+}
+
+.cm-line.iio-taskrow .iio-row__fold--task {
+	position: absolute;
+}
+
+/* ==== 0.14.1: lists inside an object read as Obsidian's lists; a list line that became an object is one box ==== */
+.iio-portal__body .iio-bullet {
+	display: inline-block;
+	width: 1.4em;
+	text-indent: 0;
+	text-align: left;
+	color: var(--list-marker-color, var(--text-faint));
+}
+
+.iio-portal__body .iio-bullet:not(.is-num)::before {
+	content: "";
+	display: inline-block;
+	width: 5px;
+	height: 5px;
+	margin: 0 0 0 0.35em;
+	border-radius: 50%;
+	background: currentColor;
+	vertical-align: middle;
+}
+
+/* the title row's box starts where the list item's words start (its bullet stays outside, to the left) */
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.is-open::before {
+	left: calc(var(--iio-left, 0px) - 12px);
+}
+
+body .iio-portal-slot > .iio-portal.is-titled {
+	margin-left: calc(var(--iio-left, 0px) - 12px);
+}
+
+.markdown-source-view.mod-cm6 .cm-content > .iio-portal-slot.iio-portal-slot.iio-portal-slot.is-titled-slot {
+	padding-left: 0;
+}
+
+/* a list item that became an object: its fold arrow takes the place of the bullet (or number), which hides while
+   the line is an object (the Markdown line keeps it; with the plugin off it is a normal list item) */
+.markdown-source-view.mod-cm6 .cm-line.iio-titled .cm-formatting-list {
+	visibility: hidden;
+}
+
+/* the type list's rows wear the ICOR kit's type badge (1.9.0), as every type list in Objects does */
+.iio-sugg__badge {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+}
+
+/* ==== 1.9.4: the fold arrow ====
+   One look, one place, for every object (top level, a bullet line, nested at any depth, open or closed): Obsidian's own
+   fold chevron (the right-triangle icon, 10 px, the stroke of its heading and list folds), in the muted text colour,
+   pointing down while open and right while closed. It sits in the gutter left of the box: the box's coloured edge is
+   12 px left of the words (--iio-left - 12px); the arrow's 18 px target ends 4 px before that edge, so it never touches
+   or covers it, at every depth. It is centred on the title's first line and drawn outside the words, so the title
+   never moves. At rest, open: faint (as Obsidian's fold arrows); the pointer or the cursor on the row: clearer; closed:
+   full; on the arrow itself: the text colour on a soft rounded fill, the same fill as Obsidian's own icon buttons. The
+   keyboard ring is the neutral one, never the marker. */
+.markdown-source-view.mod-cm6 .cm-line.iio-titled .iio-row__fold,
+.markdown-source-view.mod-cm6 .cm-line.iio-taskrow .iio-row__fold--task {
+	--iio-fold-size: 18px;
+	--iio-fold-gap: 4px;
+	top: calc(0.5lh - var(--iio-fold-size) / 2);
+	transform: none;
+	width: var(--iio-fold-size);
+	height: var(--iio-fold-size);
+	padding: 0;
+	margin: 0;
+	border: none;
+	border-radius: var(--ik-r-chip, 6px);
+	background: none;
+	box-shadow: none;
+	color: var(--ik-text-3, var(--text-faint));
+	opacity: 0.55;
+	transition: opacity var(--ik-quick, 140ms ease-out), color var(--ik-quick, 140ms ease-out), background-color var(--ik-quick, 140ms ease-out);
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled .iio-row__fold {
+	left: calc(var(--iio-left, 0px) - 12px - var(--iio-fold-gap) - var(--iio-fold-size));
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-taskrow .iio-row__fold--task {
+	left: calc(-1 * (var(--iio-fold-gap) + var(--iio-fold-size)));
+}
+
+/* Obsidian's chevron at Obsidian's size and stroke; closed, it turns to point right, as a folded heading's does */
+.markdown-source-view.mod-cm6 :is(.iio-row__fold, .iio-row__fold--task) svg {
+	width: 10px;
+	height: 10px;
+	stroke-width: 4px;
+	transition: transform 100ms ease-in-out;
+}
+
+.markdown-source-view.mod-cm6 :is(.iio-row.is-closed .iio-row__fold, .iio-row__fold--task.is-closed) svg {
+	transform: rotate(-90deg);
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled:hover .iio-row__fold,
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.cm-active .iio-row__fold,
+.markdown-source-view.mod-cm6 .cm-line.iio-taskrow:hover .iio-row__fold--task {
+	opacity: 1;
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled .iio-row.is-closed .iio-row__fold,
+.markdown-source-view.mod-cm6 .cm-line.iio-taskrow .iio-row__fold--task.is-closed {
+	opacity: 1;
+	color: var(--ik-text-2, var(--text-muted));
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled .iio-row__fold:hover,
+.markdown-source-view.mod-cm6 .cm-line.iio-taskrow .iio-row__fold--task:hover {
+	opacity: 1;
+	color: var(--ik-text, var(--text-normal));
+	background: var(--ik-fill, var(--background-modifier-hover));
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled .iio-row__fold:focus-visible,
+.markdown-source-view.mod-cm6 .cm-line.iio-taskrow .iio-row__fold--task:focus-visible {
+	opacity: 1;
+	color: var(--ik-text, var(--text-normal));
+	background: var(--ik-fill, var(--background-modifier-hover));
+	outline: 1.5px solid var(--ik-border-2, var(--background-modifier-border-focus));
+	outline-offset: 0;
+}
+
+/* a line that is an object has one fold control, the object's own: Obsidian's list or heading fold arrow on that line
+   stays hidden (its fold still works by keyboard and command). If Obsidian has folded the line, its arrow shows, so the
+   fold can be opened again by pointer, and the object's own arrow steps aside until then. Other lines keep Obsidian's
+   arrow. */
+.markdown-source-view.mod-cm6 .cm-line.iio-titled:not(.iio-folded) > .cm-fold-indicator {
+	display: none;
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.iio-folded .iio-row__fold {
+	visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.markdown-source-view.mod-cm6 :is(.iio-row__fold, .iio-row__fold--task),
+	.markdown-source-view.mod-cm6 :is(.iio-row__fold, .iio-row__fold--task) svg {
+		transition: none;
+	}
+}
+
+/* ---- 1.11.0 (ICOR-63, the notes audit): pills on the line, the task as a row, a symbol per property value ---- */
+/* A pill is part of a sentence, never taller than its line: 22 px with its ring drawn inside (a box-shadow, not a
+   border that adds 2 px), so the line with a pill sits where the next one does. 10 % fill, 28 % ring of the type. */
+.iio-pill {
+	height: 22px;
+	line-height: 22px;
+	border: 0;
+	vertical-align: -1px;
+	background: color-mix(in srgb, var(--iio-type, transparent) 10%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--iio-type, var(--text-faint)) 28%, transparent);
+}
+.iio-pill:hover { background: color-mix(in srgb, var(--iio-type, transparent) 16%, transparent); }
+.iio-pill.is-selected { border: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--iio-type, var(--text-muted)) 70%, transparent); }
+.iio-pill.is-closed.has-caret { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--iio-type, var(--text-faint)) 28%, transparent), 0 0 0 2px color-mix(in srgb, var(--ik-focus, var(--text-muted)) 40%, transparent); }
+.iio-pill > .iio-icon { flex: none; }
+
+/* A task alone on its line is a row, not a pill: a 16 px circle, the words in the text colour, its day as a word with
+   the calendar at the row's right end; no box, no tint. The row gets a quiet fill on hover. */
+.cm-line.iio-taskrow { border-radius: var(--ik-r-xs, 6px); transition: background-color var(--ik-quick, 140ms ease-out); }
+.cm-line.iio-taskrow:hover { background: var(--ik-fill, var(--background-modifier-hover)); }
+.cm-line.iio-taskrow .iio-pill,
+.cm-line.iio-taskrow .iio-pill:hover,
+.cm-line.iio-taskrow .iio-pill.is-selected {
+	height: auto;
+	min-height: 26px;
+	gap: 10px;
+	padding: 0;
+	background: none;
+	box-shadow: none;
+	border: 0;
+}
+.cm-line.iio-taskrow .iio-pill.is-selected .iio-pill__title { text-decoration: underline; text-decoration-color: var(--ik-border-2, var(--background-modifier-border)); text-underline-offset: 4px; }
+.cm-line.iio-taskrow .iio-check-round {
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	border: 0;
+	box-shadow: inset 0 0 0 1.5px var(--ik-text-2, var(--text-muted));
+}
+.cm-line.iio-taskrow .iio-check-round:hover { background: var(--ik-fill-2, var(--background-modifier-hover)); }
+.cm-line.iio-taskrow .iio-check-round.is-done { background: var(--ik-text-2, var(--text-muted)); box-shadow: inset 0 0 0 1.5px var(--ik-text-2, var(--text-muted)), inset 0 0 0 4px var(--background-primary); }
+.cm-line.iio-taskrow .iio-pill__day {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	right: 8px;
+	color: var(--ik-text-2, var(--text-muted));
+	font-size: var(--ik-t-meta, 12px);
+	font-variant-numeric: tabular-nums;
+}
+.iio-pill__dayicon { display: inline-flex; }
+.iio-pill__dayicon svg { width: 12px; height: 12px; }
+
+/* The folded properties row: still one faint row, now with a symbol per value so each says what it is. */
+.iio-props__line.has-glyphs { display: inline-flex; align-items: center; gap: 6px; }
+.iio-pval { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.iio-pval__icon { display: inline-flex; flex: none; color: var(--iio-type, var(--ik-text-2, var(--text-muted))); }
+.iio-pval__icon svg { width: 12px; height: 12px; }
+.iio-pval__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iio-pval__sep { color: var(--ik-text-3, var(--text-faint)); }
+/* room under the faint properties row before the object's words (rule 14), and 6 px sides in a pill (rule 15) */
+body .iio-portal .iio-portal__props.iio-portal__props { margin-bottom: 8px; }
+.iio-pill { padding: 0 7px 0 6px; }
+
+/* ---- 1.11.1 (ICOR-63, the daily note): one left edge for every box ----
+   A box's edge is the note's text column (--iio-left: 0 at the top level, where a list item's words start inside a
+   list), never left of it; inside the box, the title row and every row of its body start at the same inner padding
+   (--iio-box-pad, 14 px: the 2 px edge and 12 px of room, rule 15). The open title line gets that padding as a
+   transparent left border (it adds to a list line's own hanging indent, and a title that wraps keeps it on every line);
+   the box's fill and edge are drawn from the border's outer edge. The body gets it from the box's own padding; nothing
+   else moves them. The fold arrow sits in the gutter left of the edge and takes no room in the box. */
+body {
+	--iio-box-pad: 14px;
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.is-open {
+	border-left: var(--iio-box-pad) solid transparent;
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.is-open::before {
+	left: calc(var(--iio-left, 0px) - var(--iio-box-pad));
+}
+
+body .iio-portal-slot > .iio-portal.is-titled {
+	margin-left: var(--iio-left, 0px);
+	padding-left: var(--iio-box-pad);
+	padding-right: 12px;
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled .iio-row__fold {
+	left: calc(var(--iio-left, 0px) - var(--iio-fold-gap) - var(--iio-fold-size));
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.is-open .iio-row__fold {
+	left: calc(var(--iio-left, 0px) - var(--iio-box-pad) - var(--iio-fold-gap) - var(--iio-fold-size));
+}
+
+/* the type at the title row's right end and a task's day in the body end on one right edge, 12 px inside the box */
+.markdown-source-view.mod-cm6 .cm-line.iio-titled .iio-row .iio-tag {
+	right: 7px;
+}
+
+body .iio-portal.is-titled .cm-line.iio-taskrow .iio-pill__day {
+	right: 0;
+}
+
+/* ---- 1.11.1: reading view of a daily note ----
+   A line that became an object reads as the same box as in editing view: the box's edge on the note's text column, a
+   soft fill and the 2 px edge in the type's colour, the title row (the line's words, the type at its right end), the
+   faint properties row, the object's words; title and words start at the same inner padding. */
+.markdown-rendered .iio-read {
+	position: relative;
+	margin: 0 0 9px;
+	padding: 0 12px 6px var(--iio-box-pad, 14px);
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--iio-type, var(--text-muted)) 4%, transparent);
+	box-shadow: inset 2px 0 0 color-mix(in srgb, var(--iio-type, var(--text-muted)) 45%, transparent);
+}
+
+.markdown-rendered .iio-read.is-closed {
+	padding-bottom: 0;
+}
+
+.iio-read__head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.iio-read__title {
+	flex: 1;
+	min-width: 0;
+}
+
+/* the type: icon and word, faint, its words ending 12 px inside the box as in editing view */
+.iio-read__type {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 3px;
+	margin: 0 -5px 0 0;
+	padding: 0 5px;
+	border-radius: 5px;
+	font-size: var(--ik-t-meta, 12px);
+	line-height: 1.6;
+	color: var(--text-faint);
+	cursor: pointer;
+}
+
+.iio-read__type:hover,
+.iio-read__type:focus-visible {
+	color: var(--text-muted);
+	background: var(--ik-fill, var(--background-modifier-hover));
+	outline: none;
+}
+
+.iio-read__type .iio-icon {
+	display: inline-flex;
+	color: color-mix(in srgb, var(--iio-type) 75%, var(--text-faint));
+}
+
+.iio-read__type svg {
+	width: 12px;
+	height: 12px;
+}
+
+.iio-read__props {
+	display: flex;
+	align-items: center;
+	min-height: 18px;
+	margin: 4px 0 8px;
+	font-size: var(--ik-t-meta, 12px);
+	color: var(--text-faint);
+}
+
+.iio-read__props.is-empty {
+	display: none;
+}
+
+.iio-read__props .iio-props__line {
+	color: var(--text-muted);
+}
+
+.iio-read__body > :first-child,
+.iio-read__body > :first-child > :first-child {
+	margin-top: 0;
+}
+
+.iio-read__body > :last-child,
+.iio-read__body > :last-child > :last-child {
+	margin-bottom: 0;
+}
+
+.iio-read__body p {
+	margin-block: 0;
+}
+
+.iio-read-line {
+	display: block;
+}
+
+/* a task alone on its line in the object's words: a row, as in editing view */
+.iio-read-task {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 26px;
+	padding-right: 96px;
+	border-radius: var(--ik-r-xs, 6px);
+}
+
+.iio-read-task:hover {
+	background: var(--ik-fill, var(--background-modifier-hover));
+}
+
+.iio-read-task .iio-check-round {
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	border: 0;
+	box-shadow: inset 0 0 0 1.5px var(--ik-text-2, var(--text-muted));
+}
+
+.iio-read-task .iio-check-round.is-done {
+	background: var(--ik-text-2, var(--text-muted));
+	box-shadow: inset 0 0 0 1.5px var(--ik-text-2, var(--text-muted)), inset 0 0 0 4px var(--background-primary);
+}
+
+.markdown-rendered .iio-read-task a.internal-link.iio-read-task__title {
+	color: var(--text-normal);
+	text-decoration: none;
+}
+
+.iio-read-task .iio-pill__day {
+	position: absolute;
+	right: 0;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	color: var(--ik-text-2, var(--text-muted));
+	font-size: var(--ik-t-meta, 12px);
+	font-variant-numeric: tabular-nums;
+}
+
+.markdown-rendered .iio-read-task.is-done a.internal-link.iio-read-task__title {
+	color: var(--text-muted);
+	text-decoration: line-through;
+}
+
+/* a task row is one line high: the row's pill sits in the line, it never makes the line taller (rule 3) */
+.cm-line.iio-taskrow .iio-pill {
+	vertical-align: top;
+}
+
+/* reading view: a pill reads as in editing view, the words in the text colour */
+.markdown-rendered a.internal-link.iio-read-pill {
+	color: var(--text-normal);
+	text-decoration: none;
+}
+
+.markdown-rendered a.internal-link.iio-read-pill .iio-icon {
+	display: inline-flex;
+	color: var(--iio-type);
+}
+
+.markdown-rendered a.internal-link.iio-read-pill .iio-icon svg {
+	width: 14px;
+	height: 14px;
+}
+
+/* ==== 1.17.0 (ICOR-75, "Calm notes"): the person's words carry the page ====
+   Feedback (5 Dec 2026): "it looks very cluttered right now and maybe if you give it the INKLINERL treatment too, it can be
+   calmed down?" The design: 08 Workbench/2026-12-04 Linear UI study and INKLINER upgrade/design - Calm notes.md.
+   Everything Objects adds says what it is with one small glyph: no fill, no border and no colour at rest except on a
+   glyph. What only matters while editing (the type word, "Add…", "Write…") shows only in the box being edited.
+   - An object is no box at rest: its title row is the person's line, on the text column at reading size; under it the
+     properties line and the body are indented 17 px behind a 1 px rule (--ik-border-2) that starts 8 px under the
+     title row. 10 px under the object. The box being edited: the rule turns text-3, the fold arrow text-2, the type
+     word shows; no fill, no ring, so nothing moves when the cursor comes in.
+   - The type at the row's end: its glyph alone (14 px, the type's glyph colour); the word (12 px, text-2) fades in to
+     its left on hover and in the box being edited.
+   - The fold arrow: in the gutter, its 18 px target ending 8 px left of the text column (26 px), a 14 px chevron,
+     text-3 at rest, text-2 on hover and while editing, the same in reading view.
+   - The properties line: 12 px words in text-2 on a 16 px line, a 12 px glyph per value in text-3, "·" between.
+   - A link to an object (a pill, a person, a goal): one look, a 13 px glyph in its type's colour, the words in the text
+     colour, a 1 px underline in --ik-border-2 4 px under the baseline; never taller than the line. Hover (and the same
+     object elsewhere on the page): the underline text-2 and a faint wash.
+   - A day: "Sat 5 Dec" in the text colour, a 12 px calendar in text-3, the underline solid when the day has a note and
+     dashed when not. A day is not a type: no colour.
+   Layered after every earlier rule, on the same hooks, so the plugin's own markup is unchanged. */
+
+body {
+	--iio-rule-indent: 17px;
+	--iio-fold-reach: 26px;
+}
+
+/* the open object: no box */
+body .iio-portal-slot > .iio-portal,
+body .iio-portal-slot > .iio-portal.is-active,
+body .iio-portal-slot > .iio-portal.is-titled,
+body .iio-portal-slot > .iio-portal.is-titled.is-active {
+	position: relative;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+	outline: none;
+}
+
+body .iio-portal-slot > .iio-portal.is-titled {
+	margin: 0 0 10px var(--iio-left, 0px);
+	padding: 8px 0 0 var(--iio-rule-indent);
+}
+
+/* the rule the body hangs from: 1 px, from 8 px under the title row to the body's end */
+body .iio-portal-slot > .iio-portal.is-titled::before {
+	content: "";
+	position: absolute;
+	top: 8px;
+	bottom: 0;
+	left: 0;
+	width: 1px;
+	background: var(--ik-border-2, var(--background-modifier-border));
+	transition: background-color var(--ik-quick, 140ms ease-out);
+	pointer-events: none;
+}
+
+body .iio-portal-slot > .iio-portal.is-titled.is-active::before {
+	background: var(--ik-text-3, var(--text-faint));
+}
+
+/* the title row is the person's line: on the text column, no fill, no edge */
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.is-open {
+	border-left: 0;
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.is-open::before,
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.is-open.iio-box-active::before {
+	content: none;
+	display: none;
+}
+
+/* the type at the row's end: the glyph alone at rest; the word fades in to its left on hover and while editing */
+.markdown-source-view.mod-cm6 .cm-line.iio-titled .iio-row .iio-tag {
+	right: 0;
+	flex-direction: row-reverse;
+	gap: var(--size-2-3, 6px);
+	padding: 0 0 0 var(--size-4-1, 4px);
+	background: none;
+	color: var(--ik-text-2, var(--text-muted));
+}
+
+.iio-tag .iio-icon,
+.iio-read__type .iio-icon {
+	color: var(--iio-glyph, var(--iio-type, var(--ik-text-2, var(--text-muted))));
+}
+
+.iio-tag .iio-icon svg,
+.iio-tag svg,
+.iio-read__type .iio-icon svg,
+.iio-read__type svg {
+	width: 14px;
+	height: 14px;
+}
+
+.iio-tag .iio-tag__word,
+.iio-read__type .iio-read__typeword {
+	font-size: var(--ik-t-meta, 12px);
+	color: var(--ik-text-2, var(--text-muted));
+	opacity: 0;
+	transition: opacity var(--ik-quick, 140ms ease-out);
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled:hover .iio-tag .iio-tag__word,
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.iio-box-active .iio-tag .iio-tag__word,
+.markdown-source-view.mod-cm6 .cm-line.iio-titled .iio-tag:is(:hover, .is-selected) .iio-tag__word,
+.iio-read:hover > .iio-read__head .iio-read__typeword,
+.iio-read__type:focus-visible .iio-read__typeword {
+	opacity: 1;
+}
+
+.iio-tag:hover,
+.iio-tag.is-selected,
+.iio-read__type:hover,
+.iio-read__type:focus-visible {
+	background: none;
+	color: var(--ik-text-2, var(--text-muted));
+}
+
+/* the fold arrow: 26 px left of the text column, a 14 px chevron in an 18 px target, text-3 at rest */
+.markdown-source-view.mod-cm6 .cm-line.iio-titled .iio-row__fold,
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.is-open .iio-row__fold,
+.markdown-source-view.mod-cm6 .cm-line.iio-taskrow .iio-row__fold--task,
+.iio-read .iio-row__fold {
+	opacity: 1;
+	color: var(--ik-text-3, var(--text-faint));
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled .iio-row__fold,
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.is-open .iio-row__fold {
+	left: calc(var(--iio-left, 0px) - var(--iio-fold-reach));
+}
+
+.markdown-source-view.mod-cm6 :is(.iio-row__fold, .iio-row__fold--task) svg,
+.iio-read .iio-row__fold svg {
+	width: 14px;
+	height: 14px;
+	stroke-width: 2px;
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled:hover .iio-row__fold,
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.cm-active .iio-row__fold,
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.iio-box-active .iio-row__fold,
+.markdown-source-view.mod-cm6 .cm-line.iio-titled .iio-row.is-closed .iio-row__fold,
+.markdown-source-view.mod-cm6 .cm-line.iio-taskrow:hover .iio-row__fold--task,
+.iio-read:hover .iio-row__fold,
+.iio-read.is-closed .iio-row__fold {
+	color: var(--ik-text-2, var(--text-muted));
+}
+
+/* the properties line: 12 px words in text-2 on a 16 px line, a neutral glyph per value, "·" between; 8 px under the
+   rule's start, 8 px over the body */
+body .iio-portal .iio-props__summary,
+body .iio-portal:hover .iio-props.is-folded.is-empty .iio-props__summary,
+body .iio-portal.is-active .iio-props.is-folded.is-empty .iio-props__summary {
+	min-height: 16px;
+	line-height: 16px;
+	color: var(--ik-text-2, var(--text-muted));
+}
+
+body .iio-portal .iio-portal__props.iio-portal__props {
+	margin: 0 0 8px;
+}
+
+.iio-props__line.has-glyphs {
+	gap: var(--size-2-3, 6px);
+	color: var(--ik-text-2, var(--text-muted));
+	font-size: var(--ik-t-meta, 12px);
+	line-height: 16px;
+}
+
+.iio-pval__icon,
+.iio-read__props .iio-pval__icon {
+	color: var(--ik-text-3, var(--text-faint));
+}
+
+/* "Add…" only in the box being edited; an empty properties line shows only there too (not on hover) */
+.iio-props__add {
+	margin-left: var(--size-4-2, 8px);
+	color: var(--ik-text-2, var(--text-muted));
+	font-size: var(--ik-t-meta, 12px);
+	visibility: hidden;
+}
+
+body .iio-portal.is-active .iio-props__add {
+	visibility: visible;
+}
+
+/* an object with no values keeps its properties line at rest too (empty, hidden), so "Add…" appearing in the box
+   being edited moves nothing */
+body .iio-portal .iio-props.is-folded.is-empty .iio-props__summary,
+body .iio-portal:hover .iio-props.is-folded.is-empty .iio-props__summary {
+	visibility: hidden;
+	height: 16px;
+	min-height: 16px;
+	overflow: hidden;
+}
+
+body .iio-portal.is-active .iio-props.is-folded.is-empty .iio-props__summary,
+body .iio-portal .iio-props.is-empty:focus-within .iio-props__summary,
+.markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot .iio-props.is-folded.is-empty .iio-props__summary {
+	visibility: visible;
+}
+
+/* "Write…" only in the box being edited: the empty last line keeps its height at rest, so nothing moves */
+.iio-portal__body .cm-line.iio-write::before,
+.iio-portal__body .cm-placeholder {
+	color: var(--ik-text-2, var(--text-muted));
+	visibility: hidden;
+}
+
+body .iio-portal.is-active .iio-portal__body .cm-line.iio-write::before,
+body .iio-portal.is-active .iio-portal__body .cm-placeholder {
+	visibility: visible;
+}
+
+/* a task alone on its line: a 28 px row, a 16 px circle (a 1.5 px ring in text-2), the words in the text colour, the
+   day as a word at the row's end (12 px, text-2; past and open: the caution text); the whole row washes on hover */
+.cm-line.iio-taskrow {
+	min-height: 28px;
+	line-height: 28px;
+}
+
+.cm-line.iio-taskrow .iio-pill,
+.cm-line.iio-taskrow .iio-pill:hover,
+.cm-line.iio-taskrow .iio-pill.is-selected {
+	min-height: 28px;
+	text-decoration: none;
+}
+
+.cm-line.iio-taskrow .iio-pill .iio-pill__title,
+.iio-read-task .iio-read-task__title {
+	color: var(--ik-text, var(--text-normal));
+	text-decoration: none;
+}
+
+.cm-line.iio-taskrow .iio-pill__dayicon,
+.iio-read-task .iio-pill__dayicon {
+	display: none;
+}
+
+.cm-line.iio-taskrow .iio-pill__day.is-late,
+.iio-read-task .iio-pill__day.is-late,
+.iio-pill__day.is-late {
+	color: var(--ik-caution-text, var(--text-warning));
+}
+
+/* done is green, and only done is green: a done task's circle is the done green, its words text-2 */
+.cm-line.iio-taskrow .iio-check-round.is-done,
+.iio-read-task .iio-check-round.is-done {
+	background: var(--ik-state-done, var(--color-green));
+	box-shadow: inset 0 0 0 1.5px var(--ik-state-done, var(--color-green)), inset 0 0 0 4px var(--background-primary);
+}
+
+.iio-pill.is-done .iio-pill__title,
+.markdown-rendered .iio-read-task.is-done a.internal-link.iio-read-task__title {
+	color: var(--ik-text-2, var(--text-muted));
+	text-decoration: none;
+}
+
+/* ---- one link look for every link to an object: a pill, a person, a goal ---- */
+.iio-pill,
+.iio-pill:hover,
+.iio-pill.is-selected,
+.iio-pill.is-closed.has-caret,
+.markdown-rendered a.internal-link.iio-read-pill {
+	display: inline;
+	height: auto;
+	padding: 0 2px;
+	margin: 0 -2px;
+	border: 0;
+	border-radius: var(--ik-r-xs, 4px);
+	background: none;
+	box-shadow: none;
+	line-height: inherit;
+	vertical-align: baseline;
+	color: var(--ik-text, var(--text-normal));
+	-webkit-box-decoration-break: clone;
+	transition: background-color var(--ik-quick, 140ms ease-out);
+}
+
+.iio-pill > .iio-icon,
+.markdown-rendered a.internal-link.iio-read-pill > .iio-icon {
+	display: inline-flex;
+	margin-right: 4px;
+	vertical-align: -1px;
+	color: var(--iio-glyph, var(--iio-type, var(--ik-text-2, var(--text-muted))));
+}
+
+.iio-pill > .iio-icon svg,
+.markdown-rendered a.internal-link.iio-read-pill > .iio-icon svg {
+	width: 13px;
+	height: 13px;
+}
+
+.iio-pill .iio-pill__title,
+.markdown-rendered a.internal-link.iio-read-pill .iio-pill__title {
+	color: var(--ik-text, var(--text-normal));
+	text-decoration: underline;
+	text-decoration-color: var(--ik-border-2, var(--background-modifier-border));
+	text-decoration-thickness: 1px;
+	text-underline-offset: 4px;
+	transition: text-decoration-color var(--ik-quick, 140ms ease-out);
+}
+
+.iio-pill:not(.iio-npill):hover,
+.iio-pill.is-twin,
+.iio-pill.is-selected,
+.iio-pill.is-closed.has-caret,
+.markdown-rendered a.internal-link.iio-read-pill:hover,
+.markdown-rendered a.internal-link.iio-read-pill.is-twin {
+	background: var(--ik-fill, var(--background-modifier-hover));
+}
+
+.iio-pill:hover .iio-pill__title,
+.iio-pill.is-twin .iio-pill__title,
+.iio-pill.is-selected .iio-pill__title,
+.markdown-rendered a.internal-link.iio-read-pill:hover .iio-pill__title,
+.markdown-rendered a.internal-link.iio-read-pill.is-twin .iio-pill__title {
+	text-decoration-color: var(--ik-text-2, var(--text-muted));
+}
+
+.iio-pill__chev {
+	color: var(--ik-text-3, var(--text-faint));
+}
+
+/* a task row is a row, not a link: its words are not underlined */
+.cm-line.iio-taskrow .iio-pill,
+.cm-line.iio-taskrow .iio-pill:hover,
+.cm-line.iio-taskrow .iio-pill.is-selected {
+	display: inline-flex;
+	margin: 0;
+	padding: 0;
+	background: none;
+}
+
+.cm-line.iio-taskrow .iio-pill .iio-pill__title {
+	text-decoration: none;
+}
+
+/* ---- a day: no colour, the words in the text colour, a neutral calendar ---- */
+.iio-datechip {
+	gap: 4px;
+	padding: 0;
+	border-radius: 0;
+	background: none;
+	color: var(--ik-text, var(--text-normal));
+	text-decoration: underline;
+	text-decoration-color: var(--ik-border-2, var(--background-modifier-border));
+	text-decoration-thickness: 1px;
+	text-underline-offset: 4px;
+}
+
+.iio-datechip__icon {
+	color: var(--ik-text-3, var(--text-faint));
+}
+
+.iio-datechip:hover {
+	text-decoration-color: var(--ik-text-2, var(--text-muted));
+}
+
+/* ---- reading view: the same layout, nothing to edit ---- */
+.markdown-rendered .iio-read,
+.markdown-rendered .iio-read.is-closed {
+	margin: 0 0 10px;
+	padding: 0;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+}
+
+.iio-read__head {
+	position: relative;
+	gap: var(--size-4-3, 12px);
+}
+
+.iio-read__type {
+	flex-direction: row-reverse;
+	gap: var(--size-2-3, 6px);
+	margin: 0;
+	padding: 0 0 0 var(--size-4-1, 4px);
+}
+
+.iio-read .iio-row__fold {
+	position: absolute;
+	top: calc(0.5lh - 9px);
+	left: calc(-1 * var(--iio-fold-reach, 26px));
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	border-radius: var(--ik-r-chip, 6px);
+	cursor: pointer;
+	transition: color var(--ik-quick, 140ms ease-out), background-color var(--ik-quick, 140ms ease-out);
+}
+
+.iio-read .iio-row__fold svg {
+	transition: transform 100ms ease-in-out;
+}
+
+.iio-read.is-closed .iio-row__fold svg {
+	transform: rotate(-90deg);
+}
+
+.iio-read .iio-row__fold:hover,
+.iio-read .iio-row__fold:focus-visible {
+	color: var(--ik-text, var(--text-normal));
+	background: var(--ik-fill, var(--background-modifier-hover));
+	outline: none;
+}
+
+.iio-read__rule {
+	position: relative;
+	margin-top: 8px;
+	padding-left: var(--iio-rule-indent, 17px);
+}
+
+.iio-read__rule::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 1px;
+	background: var(--ik-border-2, var(--background-modifier-border));
+}
+
+.iio-read.is-closed > .iio-read__rule {
+	display: none;
+}
+
+.iio-read__props {
+	min-height: 16px;
+	margin: 0 0 8px;
+	line-height: 16px;
+	color: var(--ik-text-2, var(--text-muted));
+}
+
+.iio-read__props .iio-props__line {
+	color: var(--ik-text-2, var(--text-muted));
+}
+
+.iio-read-task {
+	min-height: 28px;
+	padding-right: 96px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.iio-tag .iio-tag__word,
+	.iio-read__type .iio-read__typeword,
+	.iio-read .iio-row__fold,
+	.iio-read .iio-row__fold svg {
+		transition: none;
+	}
+}
+
+@media (pointer: coarse) {
+	.cm-line.iio-taskrow,
+	.iio-read-task {
+		min-height: var(--ik-touch, 44px);
+	}
+	.iio-tag .iio-tag__word,
+	.iio-read__type .iio-read__typeword {
+		opacity: 1;
+	}
+}
+
+/* the box being edited is also the one whose title line has the cursor in a focused editor: the same quiet editing
+   state as with the cursor in its body (the rule text-3, the type word, "Add…", "Write…"); nothing moves */
+.markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot > .iio-portal.is-titled::before {
+	background: var(--ik-text-3, var(--text-faint));
+}
+
+.markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active .iio-tag .iio-tag__word {
+	opacity: 1;
+}
+
+.markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active .iio-row__fold {
+	color: var(--ik-text-2, var(--text-muted));
+}
+
+.markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot .iio-props__add,
+.markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot .iio-portal__body .cm-line.iio-write::before {
+	visibility: visible;
+}
+
+/* a link's [[ ]] while it is being edited inside an object: text-3 */
+.iio-portal__body .iio-link__mark {
+	color: var(--ik-text-3, var(--text-faint));
+}
+
+/* ==== 1.18.0: inline objects and tasks (5 Dec 2026) ====
+   - The fold toggle is the object's type icon in its glyph colour, in the gutter where the chevron was: it is the
+     fold (a click, ⌘.); folded, it dims (and aria-expanded says it). No chevron, no turning.
+   - The header row reads like a Linked-mentions row: [type icon] title …… the type word, quiet (12 px, text-2),
+     right-aligned, always there. No second glyph at the row's end.
+   - The rule beside the body takes the type colour, faint (45 %, 60 % while editing): a 1 px line, never a block.
+   - A task wears its type colour (the schema's planner-item colour) on its circle; done is the kit's green tick.
+   - An open task whose day has passed reads its day in the danger red, with the word ("Yesterday").
+   Type colour on icons and the rule only; the words stay in the text colour. */
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled .iio-row__fold.iio-row__fold--glyph,
+.markdown-source-view.mod-cm6 .cm-line.iio-titled.is-open .iio-row__fold.iio-row__fold--glyph,
+.markdown-source-view.mod-cm6 .cm-line.iio-taskrow .iio-row__fold--task.iio-row__fold--glyph,
+.iio-read .iio-row__fold.iio-row__fold--glyph {
+	opacity: 1;
+	color: var(--iio-glyph, var(--iio-type, var(--ik-text-2, var(--text-muted))));
+	transition: opacity var(--ik-quick, 140ms ease-out), background-color var(--ik-quick, 140ms ease-out);
+}
+
+.markdown-source-view.mod-cm6 :is(.iio-row__fold, .iio-row__fold--task).iio-row__fold--glyph svg,
+.iio-read .iio-row__fold.iio-row__fold--glyph svg {
+	width: 14px;
+	height: 14px;
+	stroke-width: 1.75px;
+	transform: none;
+	transition: none;
+}
+
+.markdown-source-view.mod-cm6 .cm-line.iio-titled .iio-row.is-closed .iio-row__fold.iio-row__fold--glyph,
+.markdown-source-view.mod-cm6 .cm-line.iio-taskrow .iio-row__fold--task.iio-row__fold--glyph.is-closed,
+.iio-read.is-closed .iio-row__fold.iio-row__fold--glyph,
+.iio-row__fold--glyph.is-closed {
+	opacity: 0.5;
+	color: var(--iio-glyph, var(--iio-type, var(--ik-text-2, var(--text-muted))));
+}
+
+.markdown-source-view.mod-cm6 .cm-line :is(.iio-row__fold, .iio-row__fold--task).iio-row__fold--glyph:hover,
+.markdown-source-view.mod-cm6 .cm-line :is(.iio-row__fold, .iio-row__fold--task).iio-row__fold--glyph:focus-visible,
+.iio-read .iio-row__fold.iio-row__fold--glyph:hover,
+.iio-read .iio-row__fold.iio-row__fold--glyph:focus-visible {
+	opacity: 1;
+	color: var(--iio-glyph, var(--iio-type, var(--ik-text-2, var(--text-muted))));
+	background: var(--ik-fill, var(--background-modifier-hover));
+}
+
+/* the type word at the row's end, always there, quiet; no glyph beside it */
+.markdown-source-view.mod-cm6 .cm-line.iio-titled .iio-row .iio-tag {
+	padding: 0;
+}
+
+.iio-tag .iio-icon,
+.iio-read__type .iio-icon {
+	display: none;
+}
+
+.iio-tag .iio-tag__word,
+.iio-read__type .iio-read__typeword {
+	opacity: 1;
+	color: var(--ik-text-2, var(--text-muted));
+	font-size: var(--ik-t-meta, 12px);
+}
+
+/* the rule beside the body: the type colour, faint */
+body .iio-portal-slot > .iio-portal.is-titled::before,
+.iio-read__rule::before {
+	background: color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-3, var(--text-faint)))) 45%, transparent);
+}
+
+body .iio-portal-slot > .iio-portal.is-titled.is-active::before,
+.markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot > .iio-portal.is-titled::before {
+	background: color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-3, var(--text-faint)))) 60%, transparent);
+}
+
+/* a task: its circle a ring in the task's type colour; the separate task glyph stays hidden on a row (the gutter icon
+   says the type) */
+.cm-line.iio-taskrow .iio-check-round,
+.iio-read-task .iio-check-round,
+.iio-check-round {
+	display: inline-grid;
+	place-items: center;
+	box-sizing: border-box;
+	border: 1.5px solid var(--iio-glyph, var(--iio-type, var(--ik-text-2, var(--text-muted))));
+	background: none;
+	box-shadow: none;
+}
+
+.cm-line.iio-taskrow .iio-check-round:hover,
+.iio-check-round:hover {
+	background: color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-2, var(--text-muted)))) 15%, transparent);
+}
+
+/* done: the kit's done glyph (a green ring with a drawn tick) in place of the ring, never a filled dot */
+.cm-line.iio-taskrow .iio-check-round.is-done,
+.iio-read-task .iio-check-round.is-done,
+.iio-check-round.is-done {
+	border: 0;
+	background: none;
+	box-shadow: none;
+	color: var(--ik-state-done, var(--color-green));
+}
+
+.iio-check-round.is-done .ik-status {
+	display: block;
+	width: 16px;
+	height: 16px;
+	color: var(--ik-state-done, var(--color-green));
+}
+
+/* an open task's passed day: the danger red, with its word ("Yesterday", "Wed 2 Dec"); done tasks never get it */
+.cm-line.iio-taskrow .iio-pill__day.is-late,
+.iio-read-task .iio-pill__day.is-late,
+.iio-pill__day.is-late {
+	color: var(--ik-danger, var(--text-error));
+}
+
+/* a line that became an object inside a body: its embed is the type's glyph alone (the words are its title) */
+.iio-pill.iio-npill.iio-npill--tag,
+.iio-pill.iio-npill.iio-npill--tag:hover {
+	padding: 0 2px;
+	margin-left: 4px;
+	background: none;
+	text-decoration: none;
+}
+
+.iio-pill.iio-npill.iio-npill--tag > .iio-icon {
+	margin-right: 0;
+}
+
+/* plain indented lines (1.18.0): Obsidian's own indentation guide on each leading tab, so a plain indent and a bullet
+   list share one look (bullets over indents). Never on list lines or code blocks, where Obsidian draws its own. */
+.iio-indent-guide {
+	display: inline-block;
+	min-width: 1ch;
+	height: 1lh;
+	vertical-align: top;
+	background: linear-gradient(to right, transparent 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 6px, transparent 6px);
+}
+/* in a note Obsidian draws its own guide on each leading tab (.cm-indent::before): ours stands down there, so a plain
+   indent wears exactly the guide a bullet does; inside a box (no Obsidian guides) ours draws, at the same place as the
+   box's bullet guides below */
+.cm-indent > .iio-indent-guide {
+	background: none;
+}
+/* a nested bullet in a box: one guide per level, under the parent's bullet, like the plain indents beside it */
+.cm-line.iio-li.iio-li-nested {
+	background-repeat: no-repeat;
+	background-size: var(--list-indent, 2.25em) 100%;
+	background-image: linear-gradient(to right, transparent 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 6px, transparent 6px);
+	background-position: 0 0;
+}
+.cm-line.iio-li.iio-li-l2 {
+	background-image: linear-gradient(to right, transparent 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 6px, transparent 6px), linear-gradient(to right, transparent 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 6px, transparent 6px);
+	background-position: 0 0, calc(1 * var(--list-indent, 2.25em)) 0;
+}
+.cm-line.iio-li.iio-li-l3 {
+	background-image: linear-gradient(to right, transparent 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 6px, transparent 6px), linear-gradient(to right, transparent 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 6px, transparent 6px), linear-gradient(to right, transparent 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 6px, transparent 6px);
+	background-position: 0 0, calc(1 * var(--list-indent, 2.25em)) 0, calc(2 * var(--list-indent, 2.25em)) 0;
+}
+.cm-line.iio-li.iio-li-l4 {
+	background-image: linear-gradient(to right, transparent 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 6px, transparent 6px), linear-gradient(to right, transparent 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 6px, transparent 6px), linear-gradient(to right, transparent 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 6px, transparent 6px), linear-gradient(to right, transparent 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 5px, var(--indentation-guide-color, var(--ik-border-2, var(--background-modifier-border))) 6px, transparent 6px);
+	background-position: 0 0, calc(1 * var(--list-indent, 2.25em)) 0, calc(2 * var(--list-indent, 2.25em)) 0, calc(3 * var(--list-indent, 2.25em)) 0;
+}
+
+.cm-line:is(.HyperMD-list-line, .HyperMD-codeblock) .iio-indent-guide {
+	background: none;
+}
+
+/* 1.19.0: in a box one indent level is one list indent wide, for every kind of line: a tab (CodeMirror writes its own
+   tab-size on the editor, so this one needs !important) and a four-space unit alike. So a plain indent's guides, a
+   nested task's checkbox and its guides, and a nested bullet's guides all stand in the same columns at every level. */
+.iio-portal__body .cm-content {
+	/* eslint-disable-next-line css/no-important -- CodeMirror writes tab-size inline on the editor */
+	tab-size: var(--list-indent, 2.25em) !important;
+}
+/* 1.20.0: a nested task indented with spaces: its whitespace drawn as one list indent per level (the widget), so it
+   stands where a tab-indented task does, on its guides */
+.iio-portal__body .iio-indent-space {
+	display: inline-block;
+	width: calc(var(--iio-indent-lv, 1) * var(--list-indent, 2.25em));
+}
+.iio-portal__body .iio-indent-guide {
+	width: var(--list-indent, 2.25em);
+	overflow: hidden;
+}
+
+/* a pill's open body (1.18.0): indented behind the faint type-coloured rule, joined to the pill by a short elbow from
+   under its icon (1 px, a rounded corner, the same faint colour); measured on screen (--iio-elbow-x, --iio-elbow-rise),
+   so it follows the pill when its line wraps; the line's words never move. Folds away with ⌘. like any object. */
+body .iio-portal-slot > .iio-portal.is-unfolded:not(.is-titled),
+body .iio-portal-slot > .iio-portal.is-unfolded.is-active:not(.is-titled) {
+	position: relative;
+	margin: 6px 0 10px var(--iio-left, 0px);
+	padding: 8px 0 0 var(--iio-rule-indent, 17px);
+	border: 0;
+	background: none;
+	box-shadow: none;
+}
+
+body .iio-portal-slot > .iio-portal.is-unfolded:not(.is-titled)::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 1px;
+	background: color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-3, var(--text-faint)))) 45%, transparent);
+	pointer-events: none;
+}
+
+body .iio-portal-slot > .iio-portal.is-unfolded:not(.is-titled)[style*="--iio-elbow-x"]::after {
+	content: "";
+	position: absolute;
+	top: calc(-1 * var(--iio-elbow-rise, 0px));
+	left: 0;
+	box-sizing: border-box;
+	width: calc(var(--iio-elbow-x, 0px) + 1px);
+	height: calc(var(--iio-elbow-rise, 0px) + 1px);
+	border-right: 1px solid color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-3, var(--text-faint)))) 45%, transparent);
+	border-bottom: 1px solid color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-3, var(--text-faint)))) 45%, transparent);
+	border-bottom-right-radius: 6px;
+	pointer-events: none;
+}
+
+body .iio-portal-slot > .iio-portal.is-unfolded.is-active:not(.is-titled)::before {
+	background: color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-3, var(--text-faint)))) 60%, transparent);
+}
+
+/* ---- nesting, 1.21.0 (5 Dec 2026: "two vertical rules run side by side", "no left padding", "an empty tail") ----
+   One rule per level, each with its words 17 px in (never less than 8 px from any rule, INKLINERL 14-16). */
+
+/* a line that became an object inside a body: its body hangs straight under the line, 8 px in like a note's own box,
+   no elbow across the line (the glyph sits at the line's end) */
+body .iio-portal-slot > .iio-portal.is-unfolded.is-hung:not(.is-titled) {
+	margin-left: calc(var(--iio-left, 0px) + 8px);
+}
+
+/* the empty last line of a box at rest is no room of its own: it shows ("Write…") only in the box being edited, so a
+   box ends at its last words (the tail seen under "This is a project") */
+body .iio-portal:not(.is-active) > .iio-portal__body .cm-content > .cm-line.iio-write:not(:first-child),
+body .iio-portal:not(.is-active) > .iio-portal__body .cm-content > .cm-line.iio-tail,
+body .iio-portal.is-active.has-inner-active > .iio-portal__body .cm-content > .cm-line.iio-tail {
+	height: 0;
+	min-height: 0;
+	padding-top: 0;
+	padding-bottom: 0;
+	overflow: hidden;
+}
+.markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot .iio-portal__body .cm-content > .cm-line.iio-write {
+	height: auto;
+}
+
+/* an object that cannot open here (already open around this place, or nested too deep): one quiet row, a way out */
+.iio-portal__stub {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 28px;
+	padding: 0 8px;
+	font-size: var(--ik-t-meta, 12px);
+	line-height: 16px;
+	color: var(--ik-text-2, var(--text-muted));
+}
+.iio-read--stub > .iio-portal__stub {
+	margin-left: var(--iio-rule-indent, 17px);
+}
+.iio-portal__stubopen {
+	color: var(--ik-text-1, var(--text-normal));
+	text-decoration: underline;
+	text-decoration-color: var(--ik-border-2, var(--background-modifier-border));
+	text-underline-offset: 3px;
+	cursor: pointer;
+}
+.iio-portal__stubopen:hover,
+.iio-portal__stubopen:focus-visible {
+	text-decoration-color: currentcolor;
+}
+body .iio-portal.iio-portal--stub > .iio-portal__head {
+	display: none;
+}
+
+/* a line whose object's note is gone: a quiet word at its end, never the raw file name */
+.iio-missing {
+	margin-left: 6px;
+	font-size: var(--ik-t-meta, 12px);
+	color: var(--ik-text-3, var(--text-faint));
+}
+
+/* a box with no words and no properties yet, at rest: its title row alone, no rule beside empty room (1.21.0). The
+   room comes back where the person edits it: the cursor in it, or on its title line. */
+body .iio-portal-slot > .iio-portal.is-blank:not(.is-active).props-quiet {
+	margin-bottom: 0;
+	padding-top: 0;
+}
+body .iio-portal-slot > .iio-portal.is-blank:not(.is-active).props-quiet::before {
+	display: none;
+}
+body .iio-portal-slot > .iio-portal.is-blank:not(.is-active).props-quiet > :is(.iio-portal__props, .iio-portal__body) {
+	height: 0;
+	margin: 0;
+	overflow: hidden;
+}
+.markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot > .iio-portal.is-blank {
+	margin-bottom: 10px;
+	padding-top: 8px;
+}
+.markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot > .iio-portal.is-blank::before {
+	display: block;
+}
+/* the title line of an empty object: "Write…" under it, no empty properties room above it (one invitation) */
+.markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot > .iio-portal.is-blank > .iio-portal__body {
+	height: auto;
+	overflow: visible;
+}
+
+/* one box is being edited at a time: with the cursor in a box inside it, an outer box shows no "Add…" and no "Write…"
+   of its own (they stood in every box around the cursor, one per level, 1.21.0) */
+body .iio-portal.is-active.has-inner-active > .iio-portal__props .iio-props.is-folded.is-empty:not(:focus-within) .iio-props__summary,
+body .iio-portal.is-active.has-inner-active > .iio-portal__props .iio-props.is-folded:not(:focus-within) .iio-props__add {
+	visibility: hidden;
+}
+
+/* a box inside a box's words: an empty properties line takes no room unless that box is the one being edited, and the
+   last box of a body ends with its words (no strip per level under them, 1.21.0) */
+body .iio-portal__body .iio-portal.props-quiet:is(:not(.is-entered), .has-inner-active):not(.is-in-props) > .iio-portal__props {
+	height: 0;
+	margin: 0;
+	overflow: hidden;
+}
+body .iio-portal.is-active.has-inner-active > .iio-portal__body .cm-content > .cm-line.iio-write:not(:first-child) {
+	height: 0;
+	min-height: 0;
+	padding-top: 0;
+	padding-bottom: 0;
+	overflow: hidden;
+}
+body .iio-portal.is-active.has-inner-active > .iio-portal__body .cm-line.iio-write::before {
+	visibility: hidden;
+}
+
+/* reading view, a box inside a box's words (1.21.0): drawn as editing view draws it there, the words then the type's
+   glyph (the fold toggle) right after them, never in the gutter where it sat on the outer box's rule */
+.iio-read__body .iio-read > .iio-read__head > .iio-row__fold {
+	position: static;
+	order: 2;
+	flex: none;
+}
+.iio-read__body .iio-read > .iio-read__head > .iio-read__title {
+	flex: 0 1 auto;
+	order: 1;
+}
+.iio-read__body .iio-read > .iio-read__head > .iio-read__type {
+	order: 3;
+	margin-left: auto;
+}
+.iio-read__body .iio-read > .iio-read__head {
+	gap: 8px;
+}
+/* a paragraph right above a box in a box's words: 8 px, not a paragraph's whole margin */
+.iio-read__body > p:has(+ .iio-read) {
+	margin-bottom: 8px;
+}
+
+/* ---- Forge's decisions for 1.21.0 (5 Dec 2026, for review) ---- */
+
+/* 1. no room is kept for an empty properties line: it shows ("Add…") only in the box being edited, fading in; at rest,
+   and in a box around the one being edited, nothing reserves room above the words */
+body .iio-portal > .iio-portal__props {
+	transition: opacity var(--ik-quick, 140ms ease-out);
+}
+body .iio-portal.props-quiet:is(:not(.is-entered), .is-active.has-inner-active):not(.is-in-props) > .iio-portal__props {
+	height: 0;
+	min-height: 0;
+	margin: 0;
+	overflow: hidden;
+	opacity: 0;
+}
+
+/* 2. one invitation in the edited box: "Add…" for its properties; "Write…" only when its words are empty and no
+   properties line shows (a type without properties, or the title line of an empty object) */
+body .iio-portal .iio-portal__body .cm-line.iio-write::before,
+body .iio-portal .iio-portal__body .cm-placeholder,
+body .iio-portal.is-active .iio-portal__body .cm-line.iio-write::before,
+body .iio-portal.is-active .iio-portal__body .cm-placeholder,
+.markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot .iio-portal__body .cm-line.iio-write::before {
+	visibility: hidden;
+}
+body .iio-portal.is-active.is-blank.no-props:not(.has-inner-active) > .iio-portal__body .cm-line.iio-write::before,
+body .iio-portal.is-active.is-blank.no-props:not(.has-inner-active) > .iio-portal__body .cm-placeholder,
+.markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot > .iio-portal.is-blank:not(.is-active) > .iio-portal__body .cm-line.iio-write::before,
+.markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot > .iio-portal.is-blank:not(.is-active) > .iio-portal__body .cm-placeholder {
+	visibility: visible;
+}
+
+/* 3. a task row has one marker, its circle: the fold toggle stays as an invisible target in the gutter (a click there,
+   or ⌘. on the row, folds it), no square glyph beside the circle */
+.markdown-source-view.mod-cm6 .cm-line.iio-taskrow .iio-row__fold--task,
+.markdown-source-view.mod-cm6 .cm-line.iio-taskrow:hover .iio-row__fold--task,
+.markdown-source-view.mod-cm6 .cm-line.iio-taskrow .iio-row__fold--task:hover {
+	background: none;
+	box-shadow: none;
+	opacity: 1;
+}
+.markdown-source-view.mod-cm6 .cm-line.iio-taskrow .iio-row__fold--task svg {
+	display: none;
+}
+
+/* 6. a box inside a box's words adds no room under itself: its rule ends with its words */
+body .iio-portal__body .iio-portal-slot > .iio-portal.is-unfolded,
+body .iio-portal__body .iio-portal-slot > .iio-portal.is-unfolded.is-active {
+	margin-bottom: 0;
+	padding-bottom: 0;
+}
+/* one key-hint line: the innermost box being edited shows its hints, the boxes around it none (never zero, never two) */
+body .iio-portal.has-inner-active > .iio-portal__hints {
+	display: none;
+}
+
+/* a box waiting for its editor: its words as plain lines, the way the editor draws them at rest */
+.iio-portal__body .iio-portal__static {
+	font-size: var(--font-text-size, 16px);
+	line-height: var(--line-height-normal, 1.5);
+}
+.iio-portal__staticline {
+	min-height: 28px;
+	padding: 0 var(--size-2-1, 2px) 0 var(--size-2-3, 6px);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+/* no blank room under the last words of the box being edited either: the empty last line takes room only with the
+   cursor on it, or as the one line of an empty box (1.21.0, review round 3) */
+body .iio-portal.is-active > .iio-portal__body .cm-content > .cm-line.iio-write:not(.is-here):not(:first-child),
+body .iio-portal.is-active > .iio-portal__body .cm-content > .cm-line.iio-tail {
+	height: 0;
+	min-height: 0;
+	padding-top: 0;
+	padding-bottom: 0;
+	overflow: hidden;
+}
+
+/* 1.21.1: a properties row wraps onto a second line where the box is narrow, never cutting a short value with "…"
+   ("10 min", "Sun 6 Dec"); a single value wider than the whole row is the only one that still ends in "…" */
+.iio-props__line.has-glyphs {
+	display: flex;
+	flex: 0 1 auto;
+	flex-wrap: wrap;
+	row-gap: var(--size-2-1, 4px);
+	overflow: visible;
+	white-space: normal;
+}
+.iio-props__line.has-glyphs > .iio-pval {
+	flex: none;
+	max-width: 100%;
+}
+.iio-props__line.has-glyphs > .iio-pval > .iio-pval__text {
+	white-space: nowrap;
+}
+.iio-props__line.has-glyphs > .iio-props__add {
+	flex: none;
+	white-space: nowrap;
+}
+/* a wrapped row: the fold arrow and the row start at its first line */
+body .iio-portal .iio-props__summary {
+	align-items: flex-start;
+}
+.iio-pval > .iio-pval__sep {
+	margin-right: 1px;
+}
+
+/* 1.21.4: the place to land past a note's last (or first) line: drawn, never written until the person types there.
+   An empty line with the caret in it; the editor's own caret steps aside meanwhile (it sits at the box's line end). */
+.iio-landing .cm-cursorLayer {
+	visibility: hidden;
+}
+.iio-landing-line {
+	position: relative;
+	height: var(--iio-landing-h, 28px);
+}
+.iio-landing-line__caret {
+	position: absolute;
+	top: 4px;
+	bottom: 4px;
+	left: 0;
+	width: 1.5px;
+	background: var(--ik-text, var(--text-normal));
+	animation: iio-landing-blink 1.06s steps(1) infinite;
+}
+@keyframes iio-landing-blink {
+	50% {
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.iio-landing-line__caret {
+		animation: none;
+	}
+}
+/* the caret waits past the box, not on its title line: the box shows no editing room of its own meanwhile */
+.markdown-source-view.mod-cm6 .cm-editor.iio-landing.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot .iio-portal__body .cm-content > .cm-line.iio-write:not(:first-child) {
+	height: 0;
+	min-height: 0;
+	padding-top: 0;
+	padding-bottom: 0;
+	overflow: hidden;
+}
+.markdown-source-view.mod-cm6 .cm-editor.iio-landing.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot .iio-portal__body .cm-line.iio-write::before {
+	visibility: hidden;
+}

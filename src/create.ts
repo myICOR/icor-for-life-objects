@@ -1,13 +1,31 @@
-import { AbstractInputSuggest, App, FuzzyMatch, FuzzySuggestModal, Modal, Notice, TFile, TFolder, normalizePath, prepareFuzzySearch, setIcon } from 'obsidian';
+import { App, FuzzyMatch, FuzzySuggestModal, Modal, TFile, TFolder, normalizePath, setIcon } from 'obsidian';
+
 import { typeVars } from './typed-links';
-import { actionBar, button, field as inputField, inkRoot } from './ui';
-import { fileLook, linkLook, pickRow } from './pickrow';
+import { actionBar, badgeIn, button, inkRoot, objectsPicker } from './ui';
+import { fileLook, pickRow } from './pickrow';
+import { noteTitle } from './titles';
 import type { SchemaStore } from './vaultschema';
 import {
-  CONNECT_FIELDS, aNoun, addLink, bareNote, nounPlural, creatableTypes, dayKey, fieldLabel, fillTemplate, mustConnect, tidyTop, noun, pruneForKind, safeName, slugify, withOriginal,
+  addLink, bareNote, creatableTypes, typeGroups, dayKey, fillTemplate, tidyTop, noun, pathFromPattern, pruneForKind, safeName, withOriginal,
 } from './core';
 
-export interface Draft { type: string; title: string; values: Record<string, string>; links: Record<string, string[]>; original?: string | null }
+export interface Draft {
+  type: string; title: string; values: Record<string, string>; links: Record<string, string[]>;
+  /** the person's words it was made from (a line of the day), under Original Text when the note has that section */
+  original?: string | null;
+  /** properties of any kind a caller sets (api.createObject's `fields`), beside the dialog's `values` */
+  fields?: Record<string, unknown>;
+  /** text for the note's body (api.createObject): under Original Text when the note has that section, else at its end */
+  body?: string | null;
+}
+
+/** What the New object dialog may carry beyond its type, title and links. */
+export interface DialogExtra {
+  /** values chosen already (a line about a person starts as an interaction) */
+  values?: Record<string, string>;
+  /** the dialog was closed without creating anything */
+  cancelled?: () => void;
+}
 
 async function ensureFolder(app: App, path: string) {
   let at = '';
@@ -22,20 +40,23 @@ async function ensureFolder(app: App, path: string) {
 /** Creates one object: its template (or a bare note from the schema) in its folder, then the chosen values and links. */
 export async function createObject(app: App, store: SchemaStore, templatesFolder: string, d: Draft): Promise<TFile> {
   const s = store.schema, spec = s.types[d.type];
-  if (!spec?.folder) throw new Error(`the schema has no folder for ${d.type}`);
+  const home = store.folderOf(d.type);
+  if (!spec || !home) throw new Error(`the schema has no folder for ${d.type}`);
   const now = new Date(), date = dayKey(now);
   const name = safeName(d.title);
   if (!name) throw new Error('give it a title');
 
-  let folder = spec.folder, file = `${name}.md`;
-  if (d.type === 'journal') {
-    folder = `${spec.folder}/${date.slice(0, 4)}/${date.slice(5, 7)}`;
-    file = `${date}_${slugify(d.title) || 'entry'}.md`;
-  }
+  // a type whose schema gives its file a pattern (a journal entry: YYYY/MM/YYYY-MM-DD_<slug>.md) is made after it
+  const patterned = pathFromPattern(spec.path, date, d.title);
+  const rel = patterned ?? `${name}.md`;
+  const cut = rel.lastIndexOf('/');
+  const folder = cut >= 0 ? `${home}/${rel.slice(0, cut)}` : home;
+  const file = rel.slice(cut + 1);
   await ensureFolder(app, folder);
   let path = normalizePath(`${folder}/${file}`);
   if (app.vault.getAbstractFileByPath(path)) {
-    if (d.type !== 'journal') throw new Error(`${name} already exists in ${folder}`);
+    // a dated note may have a brother of the same name that day; any other note is one of a kind
+    if (!patterned) throw new Error(`${name} already exists in ${folder}`);
     for (let n = 2; app.vault.getAbstractFileByPath(path); n++) path = normalizePath(`${folder}/${file.replace(/\.md$/, `-${n}.md`)}`);
   }
 
@@ -46,11 +67,17 @@ export async function createObject(app: App, store: SchemaStore, templatesFolder
   }
   text = text ? tidyTop(fillTemplate(text, { date, title: name }), name) : bareNote(s, d.type, date, name);
   if (d.type === 'note') text = pruneForKind(text, d.values.note_type ?? null);
-  if (d.type === 'journal' && d.original) text = withOriginal(text, d.original);
+  if (d.original) text = withOriginal(text, d.original);
+  if (d.body?.trim()) {
+    const head = text.trimEnd();
+    // right under the properties when the note has no words yet (no blank first line), else after its words
+    text = text.includes('## Original Text') ? withOriginal(text, d.body.trim()) : `${head}${/(^|\n)---$/.test(head) ? '\n' : '\n\n'}${d.body.trim()}\n`;
+  }
 
   const created = await app.vault.create(path, text);
   await app.fileManager.processFrontMatter(created, (fm: Record<string, unknown>) => {
     for (const [k, v] of Object.entries(d.values)) if (v !== '') fm[k] = v;
+    for (const [k, v] of Object.entries(d.fields ?? {})) if (v !== undefined) fm[k] = v;
     for (const [k, names] of Object.entries(d.links)) {
       const many = spec.links[k]?.many ?? true;
       for (const n of names) fm[k] = addLink(fm[k], n, many);
@@ -60,21 +87,69 @@ export async function createObject(app: App, store: SchemaStore, templatesFolder
 }
 
 const NEW_TYPE = '\u0000new-type:';
+const ACTION = '\u0000do:';
 export type AskNewType = (name: string, done: (type: string) => void) => void;
+
+/** A row in the type list that is not a type: something else a line can become (a Planner task), at a place in it. */
+export interface PickAction { id: string; name: string; desc: string; icon: string; at: number; run: () => void; /** the type it makes, for its colour (a Planner task: output's pink) */ type?: string }
 
 /** Pick a type: the ones a person makes, My Life first; the last row adds a type when none fits. */
 export class TypePicker extends FuzzySuggestModal<string> {
-  constructor(app: App, private store: SchemaStore, private chosen: (type: string) => void, placeholder = 'What do you want to create?', private newType?: AskNewType, private exclude: string[] = []) {
+  private picked = false;
+  /** 1.18.0 (ICOR-77): the types made most lately, shown first as "Most used" with nothing typed, and left out of
+   *  their groups below (no type twice) */
+  mostUsed: string[] = [];
+  /** `only`: the types to offer (api.chooseAndCreate's allowedTypes); `cancelled`: closed without a choice. */
+  constructor(app: App, private store: SchemaStore, private chosen: (type: string) => void, placeholder = 'What do you want to create?', private newType?: AskNewType, private exclude: string[] = [], private actions: PickAction[] = [], private only: string[] | null = null, private cancelled?: () => void) {
     super(app);
     this.setPlaceholder(placeholder);
+    objectsPicker(this);
   }
-  getItems() { return creatableTypes(this.store.schema).filter((t) => !this.exclude.includes(t)); }
+  /** What Enter does, in the key footer: 'create', 'make it'… */
+  enterSays(what: string): this { objectsPicker(this, what); return this; }
+  override selectSuggestion(value: FuzzyMatch<string>, evt: MouseEvent | KeyboardEvent) { this.picked = true; super.selectSuggestion(value, evt); }
+  override onClose() {
+    super.onClose();
+    // a choice closes the list first and is told after: wait for it
+    window.setTimeout(() => { if (!this.picked) this.cancelled?.(); }, 0);
+  }
+  getItems() {
+    const items = creatableTypes(this.store.schema).filter((t) => !this.exclude.includes(t) && (!this.only || this.only.includes(t)));
+    for (const a of [...this.actions].sort((x, y) => x.at - y.at)) items.splice(Math.min(a.at, items.length), 0, ACTION + a.id);
+    return items;
+  }
+  private action(t: string) { return t.startsWith(ACTION) ? this.actions.find((a) => ACTION + a.id === t) : undefined; }
+  /** the first row of each group (nothing typed): its group's name, drawn above it (INKLINERL 1.10.0) */
+  private heads = new Map<string, string>();
   override getSuggestions(query: string): FuzzyMatch<string>[] {
-    const out = super.getSuggestions(query);
+    let out = super.getSuggestions(query);
+    this.heads.clear();
+    if (!query.trim()) {
+      // nothing typed: the types in groups, Journal entry first (Captures, My Life, Knowledge, People, More); what a line
+      // can become besides a type (a Planner task) goes with the captures, right after the journal entry
+      const types = out.map((m) => m.item).filter((t) => !t.startsWith(ACTION));
+      const acts = out.map((m) => m.item).filter((t) => t.startsWith(ACTION));
+      const ordered: string[] = [];
+      const top = this.mostUsed.filter((t) => types.includes(t)).slice(0, 3);
+      if (top.length && top[0]) { this.heads.set(top[0], 'Most used'); ordered.push(...top); }
+      for (const g of typeGroups(this.store.schema, types.filter((t) => !top.includes(t)))) {
+        const items = [...g.types];
+        if (g.name === 'Captures') items.splice(items[0] === 'journal' ? 1 : 0, 0, ...acts);
+        if (items[0]) this.heads.set(items[0], g.name);
+        ordered.push(...items);
+      }
+      if (!types.some((t) => typeGroups(this.store.schema, [t])[0]?.name === 'Captures')) {
+        // no capture type offered: the actions lead
+        if (acts[0]) { ordered.unshift(...acts); this.heads.set(acts[0], 'Captures'); }
+      }
+      out = ordered.map((item) => ({ item, match: { score: 0, matches: [] } }));
+    }
     if (this.newType) out.push({ item: NEW_TYPE + query.trim(), match: { score: -1, matches: [] } });
     return out;
   }
   getItemText(t: string) {
+    const a = this.action(t);
+    if (a) return `${a.name}: ${a.desc}`;
     if (t.startsWith(NEW_TYPE)) {
       const q = t.slice(NEW_TYPE.length);
       return q ? `New type “${q.charAt(0).toUpperCase() + q.slice(1)}”…` : 'New type…';
@@ -84,27 +159,45 @@ export class TypePicker extends FuzzySuggestModal<string> {
     const n = noun(t, v.label);
     return `${n.charAt(0).toUpperCase() + n.slice(1)}: ${v.description}`;
   }
-  /** Each type as its icon in its colour, its name, and one short line of what it is (Tom: the list read wordy). */
+  /** Each type as its icon in its colour, its name, and one short line of what it is (feedback: the list read wordy). */
   override renderSuggestion(m: FuzzyMatch<string>, el: HTMLElement) {
     const t = m.item;
     el.addClass('ico-type-pick');
+    const group = this.heads.get(t);
+    if (group) { el.addClass('has-group'); el.setAttr('data-group', group); }
     const icon = el.createSpan({ cls: 'ico-type-pick__icon' });
     const text = el.createDiv({ cls: 'ico-type-pick__text' });
+    const a = this.action(t);
+    if (a) {
+      el.addClass('is-action');
+      setIcon(icon, a.icon);
+      // a task wears its type's colour as every type does here (R3-19), when the schema knows the type
+      if (a.type && this.store.schema.types[a.type]) { icon.setAttr('data-ico-type', a.type); icon.setCssProps(typeVars(this.store, a.type)); }
+      text.createDiv({ cls: 'ico-type-pick__name', text: a.name });
+      text.createDiv({ cls: 'ico-type-pick__desc', text: a.desc });
+      return;
+    }
     if (t.startsWith(NEW_TYPE)) {
       el.addClass('is-new');
+      if (this.heads.size) el.addClass('has-rule');
       setIcon(icon, 'plus');
       text.createDiv({ cls: 'ico-type-pick__name', text: this.getItemText(t) });
       return;
     }
     const v = this.store.schema.types[t];
-    setIcon(icon, v?.icon ?? 'shapes');
-    if (v) { icon.setAttr('data-ico-type', t); icon.setCssProps(typeVars(this.store, t)); }
+    // each type as the kit's type badge (kit 1.2.0), 20 px in a dense row (INKLINERL 1.10.0)
+    if (v) badgeIn(icon, this.store, t, 20);
+    else setIcon(icon, 'shapes');
     const n = v ? noun(t, v.label) : t;
     text.createDiv({ cls: 'ico-type-pick__name', text: n.charAt(0).toUpperCase() + n.slice(1) });
     const first = ((v?.description ?? '').match(/^[^.!?]*[.!?]?/)?.[0] ?? '').replace(/\s*\([^)]*\)/g, '').replace(/[.!?]$/, '').trim();
     if (first) text.createDiv({ cls: 'ico-type-pick__desc', text: first });
+    // the selected row says what ↵ does, bare, at its end (INKLINERL: keys where you look)
+    el.createSpan({ cls: 'ik-key ik-key--bare ico-type-pick__enter', text: '↵' });
   }
   onChooseItem(t: string) {
+    const a = this.action(t);
+    if (a) { a.run(); return; }
     if (t.startsWith(NEW_TYPE)) { this.newType?.(t.slice(NEW_TYPE.length), this.chosen); return; }
     this.chosen(t);
   }
@@ -112,220 +205,57 @@ export class TypePicker extends FuzzySuggestModal<string> {
 
 /** Pick a note of one type (or of several). */
 export class NotePicker extends FuzzySuggestModal<TFile> {
-  constructor(app: App, private store: SchemaStore, private files: TFile[], private chosen: (f: TFile) => void, placeholder: string) {
+  constructor(app: App, private store: SchemaStore, private files: TFile[], private chosen: (f: TFile) => void, placeholder: string, empty?: string) {
     super(app);
     this.setPlaceholder(placeholder);
     this.modalEl.addClass('ink-pick-modal');
-    this.emptyStateText = 'No note of that kind yet. Create one first with New object.';
+    objectsPicker(this, 'link');
+    this.emptyStateText = empty ?? 'No note of that kind yet. Create one first with New object.';
   }
   getItems() { return this.files; }
-  getItemText(f: TFile) { return f.basename; }
+  // found by its title or its file name (R3-31)
+  getItemText(f: TFile) { const t = noteTitle(this.app, this.store, f); return t === f.basename ? t : `${t} ${f.basename}`; }
   // each note as INKLINE's picker row: its type's icon in its colour, its name, its folder, its type
   override renderSuggestion(m: FuzzyMatch<TFile>, el: HTMLElement) { pickRow(el, this.store, fileLook(this.app, this.store, m.item)); }
   onChooseItem(f: TFile) { this.chosen(f); }
 }
 
-type LinkPick = { file?: TFile; create?: string };
+const NEW_NOTE = '\u0000new-note';
+type PickOrNew = TFile | typeof NEW_NOTE;
 
-/** Type to find a note of one type; the last suggestion creates one when nothing fits. */
-class LinkSuggest extends AbstractInputSuggest<LinkPick> {
-  open_ = false;
-  constructor(app: App, private store: SchemaStore, private to: string, input: HTMLInputElement, private files: () => TFile[], private createAs: string | null, picked: (p: LinkPick) => void) {
-    super(app, input);
-    this.limit = 12;
-    this.onSelect((v) => { this.setValue(''); this.close(); picked(v); });
+/** Pick a note of one type, or make a new one: the fuzzy list of that type with "New <type>…" at the bottom, which takes
+ *  what was typed as its title (api.pickNote). */
+export class PickOrCreate extends FuzzySuggestModal<PickOrNew> {
+  private picked = false;
+  constructor(app: App, private store: SchemaStore, private type: string, placeholder: string, private chosen: (f: TFile) => void, private create: (title: string) => void, private cancelled: () => void) {
+    super(app);
+    this.setPlaceholder(placeholder);
+    this.modalEl.addClass('ink-pick-modal');
+    objectsPicker(this, 'pick or create');
   }
-  override open() { super.open(); this.open_ = true; }
-  override close() { super.close(); this.open_ = false; }
-  protected getSuggestions(query: string): LinkPick[] {
-    const q = query.trim();
-    const all = this.files();
-    let found = all;
-    if (q) {
-      const match = prepareFuzzySearch(q);
-      found = all.map((f) => ({ f, r: match(f.basename) })).filter((x) => x.r).sort((a, b) => (b.r?.score ?? 0) - (a.r?.score ?? 0)).map((x) => x.f);
-    }
-    const out: LinkPick[] = found.slice(0, 11).map((file) => ({ file }));
-    if (this.createAs && q && !all.some((f) => f.basename.toLowerCase() === q.toLowerCase())) out.push({ create: q });
+  getItems(): PickOrNew[] { return this.store.notesOfKind(this.type); }
+  getItemText(f: PickOrNew) { if (f === NEW_NOTE) return ''; const t = noteTitle(this.app, this.store, f); return t === f.basename ? t : `${t} ${f.basename}`; }
+  override getSuggestions(query: string): FuzzyMatch<PickOrNew>[] {
+    const out = super.getSuggestions(query);
+    if (this.store.folderOf(this.type)) out.push({ item: NEW_NOTE, match: { score: -1, matches: [] } });
     return out;
   }
-  renderSuggestion(p: LinkPick, el: HTMLElement) {
-    // a note as INKLINE's picker row, compact under the field: its type's icon in its colour and its name
-    if (p.file) { pickRow(el, this.store, linkLook(this.app, this.store, p.file, this.to), true); return; }
-    el.addClass('ico-suggest-new');
-    setIcon(el.createSpan({ cls: 'ico-suggest-new__icon' }), 'plus');
-    el.createSpan({ text: `New ${this.createAs ?? ''} “${p.create ?? ''}”` });
+  override renderSuggestion(m: FuzzyMatch<PickOrNew>, el: HTMLElement) {
+    if (m.item !== NEW_NOTE) { pickRow(el, this.store, fileLook(this.app, this.store, m.item)); return; }
+    el.addClass('ico-type-pick', 'is-new');
+    setIcon(el.createSpan({ cls: 'ico-type-pick__icon' }), 'plus');
+    const q = this.inputEl.value.trim(), what = noun(this.type, this.store.label(this.type));
+    el.createDiv({ cls: 'ico-type-pick__text' }).createDiv({ cls: 'ico-type-pick__name', text: q ? `New ${what} “${q}”…` : `New ${what}…` });
   }
-}
-
-/** New object: the title, the fields the schema requires, and the links that connect it. */
-export class NewObjectModal extends Modal {
-  private d: Draft;
-
-  constructor(app: App, private store: SchemaStore, type: string, title: string, original: string | null, private done: (d: Draft) => Promise<void>, private createLinked?: (type: string, title: string) => Promise<TFile>, links: Record<string, string[]> = {}) {
-    super(app);
-    this.d = { type, title, values: {}, links: { ...links }, original };
+  override selectSuggestion(value: FuzzyMatch<PickOrNew>, evt: MouseEvent | KeyboardEvent) { this.picked = true; super.selectSuggestion(value, evt); }
+  onChooseItem(f: PickOrNew) {
+    if (f === NEW_NOTE) this.create(this.inputEl.value.trim());
+    else this.chosen(f);
   }
-
-  override onOpen() {
-    const s = this.store.schema, t = this.d.type, spec = s.types[t];
-    if (!spec) { this.close(); return; }
-    const what = noun(t, spec.label);
-    this.modalEl.addClass('ico-modal');
-    // the theme's control skins stand down here (INKLINE's data-ink-plugin contract): the kit draws every control
-    inkRoot(this.modalEl);
-    this.setTitle(`New ${what}`);
-    const { contentEl } = this;
-    contentEl.createDiv({ cls: 'ico-modal__desc', text: spec.description });
-
-    const field = (label: string, hint?: string) => {
-      const f = contentEl.createDiv({ cls: 'ico-field-row' });
-      const l = f.createDiv({ cls: 'ico-field-row__label' });
-      l.createSpan({ text: label });
-      if (hint) l.createSpan({ cls: 'ico-field-row__hint', text: hint });
-      return f.createDiv({ cls: 'ico-field-row__control' });
-    };
-
-    // the keyboard path through the dialog: Enter moves on, ⌘↵ creates from anywhere
-    const stops: { el: HTMLElement; missing: () => boolean }[] = [];
-    const next = (from: HTMLElement) => {
-      const i = stops.findIndex((x) => x.el === from);
-      // a single link that is already chosen hides its input: step over it
-      const n = stops.slice(i + 1).find((x) => x.el.offsetParent !== null);
-      if (n) n.el.focus(); else void this.submit();
-    };
-    this.scope.register(['Mod'], 'Enter', () => { void this.submit(); return false; });
-
-    // the title
-    const title = inputField(field(t === 'journal' ? 'What is it about?' : 'Title'), { type: 'text', placeholder: t === 'journal' ? 'A few words, for the name of the note' : `The ${what}'s name` });
-    title.value = this.d.title;
-    title.addEventListener('input', () => { this.d.title = title.value; });
-    title.addEventListener('keydown', (ev) => {
-      if (ev.key !== 'Enter' || ev.isComposing || ev.metaKey || ev.ctrlKey) return;
-      ev.preventDefault();
-      const gap = stops.find((x) => x.missing());
-      if (gap) gap.el.focus(); else void this.submit();
-    });
-    stops.push({ el: title, missing: () => !this.d.title.trim() });
-    window.setTimeout(() => { title.focus(); title.select(); }, 0);
-
-    // the fields the schema requires, then the ones a type someone added asks for: closed values as one choice
-    // (arrows or the first letter), free text as an input
-    const skip = new Set(['date', 'created', 'source_file', 'name', 'source_url']);
-    for (const f of [...spec.required, ...(spec.ask ?? []).filter((x) => !spec.required.includes(x))]) {
-      if (skip.has(f) || spec.links[f]) continue;
-      const req = spec.required.includes(f);
-      const vals = spec.values[f];
-      if (vals) {
-        if (!this.d.values[f]) this.d.values[f] = t === 'journal' && f === 'journal_type' ? 'thought' : vals[0] ?? '';
-        const seg = field(fieldLabel(f)).createDiv({ cls: 'ik-seg ico-seg', attr: { role: 'radiogroup', tabindex: '0', 'aria-label': fieldLabel(f) } });
-        const btns: HTMLButtonElement[] = [];
-        const pick = (v: string) => {
-          this.d.values[f] = v;
-          vals.forEach((x, i) => { btns[i]?.toggleClass('is-sel', x === v); btns[i]?.setAttr('aria-checked', String(x === v)); });
-        };
-        for (const v of vals) {
-          const b = seg.createEl('button', { text: v.charAt(0).toUpperCase() + v.slice(1).replace(/-/g, ' '), attr: { type: 'button', role: 'radio', tabindex: '-1' } });
-          b.addEventListener('click', () => { pick(v); seg.focus(); });
-          btns.push(b);
-        }
-        pick(this.d.values[f] ?? vals[0] ?? '');
-        seg.addEventListener('keydown', (ev) => {
-          const i = vals.indexOf(this.d.values[f] ?? '');
-          if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') { ev.preventDefault(); pick(vals[(i + 1) % vals.length] as string); }
-          else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') { ev.preventDefault(); pick(vals[(i - 1 + vals.length) % vals.length] as string); }
-          else if (ev.key === 'Enter' && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); next(seg); }
-          else if (ev.key.length === 1 && /[a-z]/i.test(ev.key)) {
-            const hit = vals.find((x) => x.toLowerCase().startsWith(ev.key.toLowerCase()));
-            if (hit) { ev.preventDefault(); pick(hit); }
-          }
-        });
-        stops.push({ el: seg, missing: () => false });
-      } else {
-        const x = inputField(field(fieldLabel(f), req ? undefined : 'optional'), { type: 'text' });
-        x.addEventListener('input', () => { this.d.values[f] = x.value.trim(); });
-        x.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.isComposing && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); next(x); } });
-        stops.push({ el: x, missing: () => req && !(this.d.values[f] ?? '').trim() });
-      }
-    }
-    if (t === 'source') {
-      const x = inputField(field('Link', 'optional'), { type: 'url', placeholder: 'Paste the address' });
-      x.addEventListener('input', () => { this.d.values.source_url = x.value.trim(); });
-      x.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.isComposing && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); next(x); } });
-      stops.push({ el: x, missing: () => false });
-    }
-
-    // the links: type to find, Enter to pick, a new one when nothing fits; required ones first
-    const linkFields = Object.keys(spec.links).sort((a, b) => Number(spec.required.includes(b)) - Number(spec.required.includes(a)));
-    if (linkFields.length) {
-      contentEl.createDiv({ cls: 'ik-section-head ico-modal__section', text: mustConnect(t) ? 'Connect it: at least one project, Key Element or topic' : 'Connect it' });
-    }
-    for (const f of linkFields) {
-      const link = spec.links[f];
-      if (!link) continue;
-      const req = spec.required.includes(f);
-      const target = s.types[link.to];
-      const ctl = field(fieldLabel(f), req ? 'required' : undefined);
-      ctl.addClass('ico-links');
-      const chips = ctl.createDiv({ cls: 'ico-chips' });
-      const input = chips.createEl('input', { cls: 'ico-link-input', attr: { type: 'text', placeholder: link.many ? `Type to add ${nounPlural(link.to, this.store.label(link.to))}` : `Type ${aNoun(link.to, this.store.label(link.to))}` } });
-      const redraw = () => {
-        chips.querySelectorAll('.ico-chip').forEach((c) => c.remove());
-        for (const n of this.d.links[f] ?? []) {
-          const c = createSpan({ cls: 'ik-chip ico-chip' });
-          c.createSpan({ text: n });
-          const x = c.createEl('button', { cls: 'ik-icon-btn ico-chip__x', attr: { type: 'button', tabindex: '-1', 'aria-label': `Remove ${n}` } });
-          setIcon(x, 'x');
-          x.addEventListener('click', () => { this.d.links[f] = (this.d.links[f] ?? []).filter((y) => y !== n); redraw(); input.focus(); });
-          chips.insertBefore(c, input);
-        }
-        input.toggleClass('is-hidden-when-full', !link.many && !!this.d.links[f]?.length);
-      };
-      const canCreate = !!this.createLinked && !!target?.folder && link.to !== 'journal' && !mustConnect(link.to) && !(target?.required ?? []).some((r) => target?.links[r]);
-      const suggest = new LinkSuggest(this.app, this.store, link.to, input, () => this.store.notesOfKind(link.to), canCreate ? noun(link.to, this.store.label(link.to)) : null, (p) => {
-        void (async () => {
-          let name = p.file?.basename;
-          if (!name && p.create && this.createLinked) {
-            try { name = (await this.createLinked(link.to, p.create)).basename; new Notice(`${this.store.label(link.to)} created: ${name}`); }
-            catch (e) { new Notice(`It could not be created: ${(e as Error).message}`); return; }
-          }
-          if (!name) return;
-          const cur = this.d.links[f] ?? [];
-          this.d.links[f] = link.many ? (cur.includes(name) ? cur : [...cur, name]) : [name];
-          redraw();
-          if (link.many) input.focus(); else next(input);
-        })();
-      });
-      input.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' && !ev.isComposing && !ev.metaKey && !ev.ctrlKey && !suggest.open_ && !input.value.trim()) { ev.preventDefault(); next(input); }
-        else if (ev.key === 'Backspace' && !input.value) {
-          const cur = this.d.links[f] ?? [];
-          if (cur.length) { this.d.links[f] = cur.slice(0, -1); redraw(); }
-        }
-      });
-      stops.push({ el: input, missing: () => req && !(this.d.links[f]?.length) });
-      redraw();
-    }
-
-    const foot = actionBar(contentEl, [[['↵'], 'next'], [['↑', '↓'], 'choose']]);
-    button(foot, 'Cancel').addEventListener('click', () => this.close());
-    button(foot, `Create ${what}`, { kind: 'marker', keys: ['⌘', '↵'] }).addEventListener('click', () => { void this.submit(); });
+  override onClose() {
+    super.onClose();
+    window.setTimeout(() => { if (!this.picked) this.cancelled(); }, 0);
   }
-
-  private async submit() {
-    const spec = this.store.schema.types[this.d.type];
-    if (!spec) return;
-    if (!this.d.title.trim()) { new Notice('Give it a title first.'); return; }
-    const missing = spec.required.filter((f) => spec.links[f] && !(this.d.links[f]?.length));
-    if (missing.length) { new Notice(`Choose the ${missing.map((f) => fieldLabel(f).toLowerCase()).join(', ')} first.`); return; }
-    if (mustConnect(this.d.type) && !CONNECT_FIELDS.some((f) => this.d.links[f]?.length)) {
-      new Notice('Connect it to a project, Key Element or topic first: a note that links to nothing gets lost.'); return;
-    }
-    this.close();
-    try { await this.done(this.d); } catch (e) { new Notice(`It could not be created: ${(e as Error).message}`); }
-  }
-
-  override onClose() { this.contentEl.empty(); }
 }
 
 /** Delete an object, after saying what links to it. Obsidian's own trash setting decides where it goes. */

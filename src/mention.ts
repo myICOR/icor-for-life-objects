@@ -1,10 +1,13 @@
 import { App, Editor, EditorPosition, EditorSuggest, EditorSuggestContext, EditorSuggestTriggerInfo, Notice, TFile, prepareFuzzySearch, setIcon } from 'obsidian';
 import type ObjectsPlugin from './main';
 import { createObject, TypePicker } from './create';
-import { isA, mentionTrigger, parseMention, typeAliases, type TypeAlias } from './core';
+import { isA, looksLikeName, mentionName, mentionTrigger, parseMention, typeAliases, type Schema, type TypeAlias } from './core';
 import { dayChoices } from './dates';
 import { typeVars } from './typed-links';
+import { badgeIn } from './ui';
+import { noteTitle } from './titles';
 import { dayWords } from './days';
+import type { IndexEntry } from './vault-index';
 
 type Item =
   | { kind: 'day'; day: string; hint: string }
@@ -14,6 +17,11 @@ type Item =
   | { kind: 'create-ask'; name: string }
   | { kind: 'create-empty'; alias: TypeAlias }
   | { kind: 'new-type'; name: string; rest: string };
+
+/** The parts of Obsidian's suggestion list this file reaches (not in obsidian.d.ts; the same calls Obsidian's own [[ list
+ *  makes): which entry is chosen (-1: none), choosing none, and using the chosen one. */
+interface Chooser { selectedItem: number; forceSetSelectedItem?(index: number, evt: Event | null): void; useSelectedItem(evt: KeyboardEvent): boolean }
+interface ScopeKey { key: string | null; modifiers: string | null; func: (evt: KeyboardEvent, ctx: unknown) => boolean | void }
 
 /** @ while you write: days, your objects by name and types as you type, Enter links an existing one or creates a new one on
  *  the spot, and you keep writing. `@person/Maren Okafor`, `@project/…`, `@book/…`, `@org/…`. */
@@ -29,34 +37,147 @@ export class MentionSuggest extends EditorSuggest<Item> {
     ]);
     this.scope.register([], 'Tab', (evt) => {
       // the list's own selection; Enter does the same
-      (this as unknown as { suggestions: { useSelectedItem(e: KeyboardEvent): void } }).suggestions.useSelectedItem(evt);
+      this.chooser()?.useSelectedItem(evt);
       return false;
     });
+    // 1.24.4: Enter with no entry chosen (words that match nothing and do not look like a name) closes the list and is
+    // the editor's again: a new line, nothing made. Obsidian's own Enter (first in the scope) would keep it and do nothing
+    const keys = (this.scope as unknown as { keys?: ScopeKey[] }).keys;
+    const enter = keys?.find((k) => k.key === 'Enter' && !k.modifiers);
+    if (enter) {
+      const own = enter.func;
+      enter.func = (evt, ctx) => {
+        if (!evt.isComposing && this.nothingChosen()) { this.close(); return undefined; }
+        return own(evt, ctx);
+      };
+    }
+  }
+
+  /** Obsidian's list of entries, while it is there. */
+  private chooser(): Chooser | null {
+    return (this as unknown as { suggestions?: Chooser }).suggestions ?? null;
+  }
+  /** Whether the list has no entry chosen (1.24.4). */
+  private nothingChosen(): boolean {
+    const c = this.chooser();
+    return !!c && c.selectedItem < 0;
+  }
+
+  /** 1.24.4: whether the first entry may be chosen as the list opens. Not when nothing matches and the words do not look
+   *  like a name (`@Mike said hi`, `@sara kim`): "New person" is still there for ↓ and Enter or a click, but Enter alone
+   *  makes nobody. Set by getSuggestions, used as the list is shown. */
+  private chooseFirst = true;
+  /** Obsidian shows the list and chooses its first entry; with `chooseFirst` off, none is chosen (as Obsidian's own [[
+   *  list does for an empty query). */
+  showSuggestions(items: Item[]): void {
+    (EditorSuggest.prototype as unknown as { showSuggestions?: (this: unknown, v: Item[]) => void }).showSuggestions?.call(this, items);
+    if (!this.chooseFirst) this.chooser()?.forceSetSelectedItem?.(-1, null);
+  }
+  /** The list as it opens: its first entry is chosen unless it only offers to make something of words that are no name. */
+  private offer(items: Item[], q: string): Item[] {
+    const first = items[0];
+    this.chooseFirst = !(first && (first.kind === 'create' || first.kind === 'create-ask')) || looksLikeName(q);
+    return items;
   }
 
   onTrigger(cursor: EditorPosition, editor: Editor, _file: TFile | null): EditorSuggestTriggerInfo | null {
     if (!this.plugin.options.mentions) return null;
     const before = editor.getLine(cursor.line).slice(0, cursor.ch);
-    const t = mentionTrigger(before);
-    if (!t) return null;
+    this.baseDay = this.dayOfNote(_file);
+    const t = mentionTrigger(before, (query) => this.namesSomething(query));
+    if (!t || this.dismissed(_file, cursor.line, before, t)) return null;
     return { start: { line: cursor.line, ch: t.start }, end: cursor, query: t.query };
   }
 
+  /** 1.24.3: the list stays open while a name is being written ("@Sara Kim"), so Esc has to stay meant: the @ it was
+   *  pressed on keeps its list closed while you write on ("@Sara Kim said hi"). Only that @: the same note, line and
+   *  place, the text before it unchanged. Deleting back to the bare @, or another @, opens it again. */
+  private escaped: { path: string; line: number; head: string } | null = null;
+  private dismissed(file: TFile | null, line: number, before: string, t: { start: number; query: string }): boolean {
+    const e = this.escaped;
+    if (!e) return false;
+    if (e.path === (file?.path ?? '') && e.line === line && e.head === before.slice(0, t.start + 1) && t.query !== '') return true;
+    this.escaped = null;
+    return false;
+  }
+  /** Esc (Obsidian's own key for every list, PopoverSuggest.onEscapeKey): remember the @, then close as before. */
+  onEscapeKey(_evt?: KeyboardEvent): void {
+    const ctx = this.context;
+    if (ctx) this.escaped = { path: ctx.file?.path ?? '', line: ctx.start.line, head: ctx.editor.getLine(ctx.start.line).slice(0, ctx.start.ch + 1) };
+    this.close();
+  }
+
+  /** The day "@tomorrow" counts from (1.9.0): a daily note's own day, else today. */
+  private baseDay = new Date();
+  private dayOfNote(file: TFile | null): Date {
+    const day = file ? this.plugin.days.dayOf(file) : null;
+    if (!day) return new Date();
+    const [y, m, d] = day.split('-').map(Number);
+    return new Date(y ?? 0, (m ?? 1) - 1, d ?? 1);
+  }
+
+  /** The types @ can link: your own, no journal entries; one type (and its kinds) when given. Worked out once per
+   *  schema and type (1.24.0): the list asks on every key. */
+  private linkableFor: { schema: Schema; by: Map<string, { types: string[]; scope: string }> } | null = null;
+  private linkable(type: string | null): { types: string[]; scope: string } {
+    const s = this.plugin.store.schema;
+    if (this.linkableFor?.schema !== s) { this.linkableFor = { schema: s, by: new Map() }; this.schemaNo++; }
+    const key = type ?? '';
+    let hit = this.linkableFor.by.get(key);
+    if (!hit) {
+      const types = Object.keys(s.types).filter((t) => t !== 'journal' && s.types[t]?.owner === 'you' && (type === null || isA(s, t, type)));
+      this.linkableFor.by.set(key, (hit = { types, scope: `${this.schemaNo}:${key}` }));
+    }
+    return hit;
+  }
+  private schemaNo = 0;
+
+  /** Every word that names a type, once per schema (1.24.0). */
+  private aliasesFor: { schema: Schema; aliases: Map<string, TypeAlias> } | null = null;
+  private aliases(): Map<string, TypeAlias> {
+    const s = this.plugin.store.schema;
+    if (this.aliasesFor?.schema !== s) this.aliasesFor = { schema: s, aliases: typeAliases(s) };
+    return this.aliasesFor.aliases;
+  }
+
+  /** Whether the words typed after @ still name something: a day, a type, or one of your objects (word by word).
+   *  1.24.0: asked of the vault index (a note's names are folded once, when it is read; no walk of the vault), and what
+   *  it finds is what the list then narrows. */
+  private namesSomething(query: string): boolean {
+    const { typeKey, q } = parseMention(query);
+    if (!q.trim()) return true;
+    if (dayChoices(q, this.baseDay).length) return true;
+    const aliases = this.aliases();
+    let type: string | null = null;
+    if (typeKey !== null) {
+      const alias = aliases.get(typeKey);
+      if (!alias) return false;
+      type = alias.type;
+    } else {
+      const key = q.trim().toLowerCase().replace(/\s+/g, '-');
+      for (const k of aliases.keys()) if (k.startsWith(key)) return true;
+    }
+    const { types, scope } = this.linkable(type);
+    return this.plugin.mentionSearch.any(q, types, scope);
+  }
+
   getSuggestions(ctx: EditorSuggestContext): Item[] {
+    this.chooseFirst = true;
     const store = this.plugin.store, s = store.schema;
-    const aliases = typeAliases(s);
+    const aliases = this.aliases();
     const { typeKey, q } = parseMention(ctx.query);
-    const objects = (type: string | null) => this.app.vault.getMarkdownFiles().filter((f) => {
-      const t = store.typeOf(f);
-      return t && t !== 'journal' && s.types[t]?.owner === 'you' && (type === null || isA(s, t, type));
-    });
-    const search = (files: TFile[], query: string, n: number) => {
-      if (!query) return [...files].sort((a, b) => b.stat.mtime - a.stat.mtime).slice(0, n);
-      const match = prepareFuzzySearch(query);
-      return files.map((f) => ({ f, r: match(f.basename) })).filter((x) => x.r)
-        .sort((a, b) => (b.r?.score ?? 0) - (a.r?.score ?? 0)).slice(0, n).map((x) => x.f);
+    const index = this.plugin.index;
+    // 1.24.0 (ICOR-83): from the vault index. Nothing typed: the ones changed last; else the list's order (mention-search.ts)
+    const search = (type: string | null, query: string, n: number): IndexEntry[] => {
+      const { types, scope } = this.linkable(type);
+      if (!query.trim()) return index.ofTypes(types).sort((a, b) => b.file.stat.mtime - a.file.stat.mtime).slice(0, n);
+      return this.plugin.mentionSearch.top(query.trim(), n, types, scope, prepareFuzzySearch);
     };
-    const fileItems = (files: TFile[]): Item[] => files.map((file) => ({ kind: 'file', file, type: store.typeOf(file) }));
+    const named = (e: IndexEntry, query: string) => e.names.some((n) => n.toLowerCase() === query.trim().toLowerCase());
+    // "New person “X”": made at once with that name (Maren okafor → Maren Okafor), when the schema has people
+    const person = aliases.get('person');
+    const newPerson = (query: string): Item[] => person && !person.preset && s.types[person.type] ? [{ kind: 'create', alias: person, name: mentionName(person.type, query) }] : [];
+    const fileItems = (found: IndexEntry[]): Item[] => found.map((e) => ({ kind: 'file', file: e.file, type: e.type }));
     // each type once, by its own word (project, person, key-element, book…), shown when any of its names fits
     const typeItems = (prefix: string): Item[] => {
       const p = prefix.toLowerCase();
@@ -76,31 +197,42 @@ export class MentionSuggest extends EditorSuggest<Item> {
         const near = typeItems(typeKey);
         return typeKey.length >= 2 ? [...near, { kind: 'new-type', name: typeKey, rest: q }] : near;
       }
-      const found = search(objects(alias.type), q, 10);
+      const found = search(alias.type, q, 10);
       const out: Item[] = fileItems(found);
-      const exact = found.some((f) => f.basename.toLowerCase() === q.trim().toLowerCase());
-      if (q.trim() && !exact) out.push({ kind: 'create', alias, name: q.trim() });
-      if (!q.trim()) out.push({ kind: 'create-empty', alias });
+      const exact = found.some((f) => named(f, q));
+      if (q.trim() && !exact) out.push({ kind: 'create', alias, name: mentionName(alias.type, q) });
+      // 1.18.0: no create without a name (a link needs one); "New <type>" shows once a name is typed
       return out;
     }
     // @ or @word: the types it could be, Enter or Tab completes one; linking a page you already have is [[
     // a day in words comes first ("@yesterday", "@next thursday", "@3.12."): it links that day's daily note
-    const days: Item[] = dayChoices(q).map((d) => ({ kind: 'day', day: d.day, hint: d.hint }));
-    if (/\s|\./.test(q.trim())) return days;
+    const days: Item[] = dayChoices(q, this.baseDay).map((d) => ({ kind: 'day', day: d.day, hint: d.hint }));
+    if (/\s|\./.test(q.trim())) {
+      // words with spaces: a day, the objects they name word by word ("@nadia br" → Nadia Brooks), a type of two words
+      // ("@key el"), and a new one of that name as the last row (2026-12-04)
+      const manyFound = search(null, q, 8);
+      const many = fileItems(manyFound);
+      const twoWordTypes = typeItems(q.trim().replace(/\s+/g, '-')).filter((i) => i.kind === 'type' && i.alias.label.includes(' '));
+      const had = manyFound.some((e) => named(e, q));
+      const make: Item[] = had || days.length || /^[\d.\s/-]+$/.test(q) ? [] : [...newPerson(q), { kind: 'create-ask', name: q.trim() }];
+      return this.offer([...days, ...many, ...twoWordTypes, ...make], q);
+    }
     const types = typeItems(q);
     if (!q) return types;
     // the objects you already have, of any type, by name: "@maren" finds Maren Okafor at once, no type first (2026-11-29)
-    const found = fileItems(search(objects(null), q, 8));
+    const foundNotes = search(null, q, 8);
+    const found = fileItems(foundNotes);
     const word = q.trim().toLowerCase();
-    const exactObject = found.some((i) => i.kind === 'file' && i.file.basename.toLowerCase() === word);
+    const exactObject = foundNotes.some((e) => named(e, q));
     if (days.length) return [...days, ...found, ...types];
-    // a word that is no type yet can become one (@tool → a new type "Tool"), or a note of a type you have
+    // 1.22.4 (m4): what it names first, then a new person of that name (the likeliest wish after @: Enter on a name that
+    // matches nobody makes the person at once, no dialog), then "New “X” as…" for another type. A new type is a change
+    // to the structure: never offered here for a plain word (it stays in the type list, and as @word/ for a type key)
     const exact = aliases.has(word.replace(/\s+/g, '-'));
-    const newType: Item[] = !exact && !found.length && q.trim().length >= 3 && !/\s/.test(q.trim()) ? [{ kind: 'new-type', name: q.trim(), rest: '' }] : [];
-    const create: Item[] = exactObject ? [] : [{ kind: 'create-ask', name: q }];
-    // a type's own word ("@project") still opens its type first
-    if (exact) return [...types, ...found, ...create];
-    return [...found, ...types, ...newType, ...create];
+    const create: Item[] = exactObject ? [] : [...newPerson(q), { kind: 'create-ask', name: q.trim() }];
+    // a type's own word ("@project") still opens its type first, and is no person's name
+    if (exact) return [...types, ...found, ...create.filter((i) => i.kind !== 'create')];
+    return this.offer([...found, ...types, ...create], q);
   }
 
   renderSuggestion(item: Item, el: HTMLElement) {
@@ -109,7 +241,7 @@ export class MentionSuggest extends EditorSuggest<Item> {
     const icon = el.createSpan({ cls: 'ico-mention__icon' });
     const text = el.createSpan({ cls: 'ico-mention__text' });
     const badge = el.createSpan({ cls: 'ico-mention__badge' });
-    // a type and its objects wear the type's colour, as they do in the note (Tom, 2026-11-29)
+    // a type and its objects wear the type's colour, as they do in the note (2026-11-29)
     const tint = (type: string | null | undefined) => {
       if (!type || !store.schema.types[type]) return;
       el.setAttribute('data-ico-type', type);
@@ -123,19 +255,21 @@ export class MentionSuggest extends EditorSuggest<Item> {
       badge.setText(item.hint);
     } else if (item.kind === 'type') {
       tint(item.alias.type);
-      setIcon(icon, store.icon(item.alias.type));
+      if (store.schema.types[item.alias.type]) badgeIn(icon, store, item.alias.type, 20);
+      else setIcon(icon, store.icon(item.alias.type));
       text.setText(item.alias.label.charAt(0).toUpperCase() + item.alias.label.slice(1));
       badge.setText('›');
     } else if (item.kind === 'file') {
       tint(item.type);
-      setIcon(icon, store.icon(item.type));
-      text.setText(item.file.basename);
+      if (item.type && store.schema.types[item.type]) badgeIn(icon, store, item.type, 20, item.file);
+      else setIcon(icon, store.icon(item.type));
+      text.setText(noteTitle(this.app, store, item.file));
       badge.setText(store.label(item.type));
     } else if (item.kind === 'create') {
       el.addClass('is-create');
       setIcon(icon, 'plus');
-      text.setText(`Create “${item.name}”`);
-      badge.setText(item.alias.label);
+      // 1.22.4: "New person “Maren Okafor”", as "New “X” as…" below it
+      text.setText(`New ${item.alias.label.toLowerCase()} “${item.name}”`);
     } else if (item.kind === 'new-type') {
       el.addClass('is-create');
       setIcon(icon, 'shapes');
@@ -157,13 +291,16 @@ export class MentionSuggest extends EditorSuggest<Item> {
     const ctx = this.context;
     if (!ctx) return;
     const { editor, start, end } = ctx;
+    // the whole query, its spaces too, becomes the link and one space; never two when a space already follows
     const insert = (name: string) => {
-      editor.replaceRange(`[[${name}]] `, start, end);
-      editor.setCursor({ line: start.line, ch: start.ch + name.length + 5 });
+      const link = `[[${name}]]`;
+      const spaced = editor.getRange(end, { line: end.line, ch: end.ch + 1 }) === ' ';
+      editor.replaceRange(spaced ? link : `${link} `, start, end, 'input.complete');
+      editor.setCursor({ line: start.line, ch: start.ch + link.length + 1 });
     };
     if (item.kind === 'type') {
       // scope to the type and keep the list open
-      editor.replaceRange(`@${item.key}/`, start, end);
+      editor.replaceRange(`@${item.key}/`, start, end, 'input.complete');
       editor.setCursor({ line: start.line, ch: start.ch + item.key.length + 2 });
       return;
     }
@@ -183,7 +320,7 @@ export class MentionSuggest extends EditorSuggest<Item> {
       const pos = { ...start }, endPos = { ...end };
       this.plugin.askNewType(item.name, (id) => {
         const key = `@${id}/${item.rest}`;
-        editor.replaceRange(key, pos, endPos);
+        editor.replaceRange(key, pos, endPos, 'input.complete');
         editor.focus();
         editor.setCursor({ line: pos.line, ch: pos.ch + key.length });
       });
@@ -194,14 +331,9 @@ export class MentionSuggest extends EditorSuggest<Item> {
       new TypePicker(this.app, this.plugin.store, (type) => {
         const spec = this.plugin.store.schema.types[type];
         if (type === 'journal' || !spec) return;
-        void make({ type, label: spec.label }, item.name);
-      }, `Make “${item.name}” a…`, (name, done) => this.plugin.askNewType(name, done)).open();
+        void make({ type, label: spec.label }, mentionName(type, item.name));
+      }, `Make “${item.name}” a…`, (name, done) => this.plugin.askNewType(name, done)).enterSays('make it').open();
       return;
     }
-    // no name yet: the form, then the link where the @ was
-    const pos = { ...start }, endPos = { ...end };
-    this.plugin.newObject(item.alias.type, '', null, async (f) => {
-      editor.replaceRange(`[[${f.basename}]] `, pos, endPos);
-    });
   }
 }

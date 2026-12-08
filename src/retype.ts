@@ -1,6 +1,7 @@
-import { App, Modal, Notice, TFile, TFolder, normalizePath } from 'obsidian';
+import { App, Modal, Notice, TFile } from 'obsidian';
+import { changeType, targetFolder } from './apply-type';
 import type ObjectsPlugin from './main';
-import { fieldLabel, noun, pickerFor, safeName, typeChange } from './core';
+import { fieldLabel, noun, pickerFor, typeChange } from './core';
 import { openDraftPicker } from './pickers';
 import { actionBar, button, inkRoot } from './ui';
 
@@ -48,7 +49,7 @@ export class ChangeTypeModal extends Modal {
     this.scope.register([], 'Enter', () => { void this.go(); return false; });
     const foot = actionBar(this.contentEl, [[['esc'], 'keep']]);
     button(foot, 'Keep it').addEventListener('click', () => this.close());
-    button(foot, `Make it ${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what}`, { kind: 'marker', keys: ['↵'] }).addEventListener('click', () => { void this.go(); });
+    button(foot, `Make it ${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what}`, { kind: 'primary', keys: ['↵'] }).addEventListener('click', () => { void this.go(); });
   }
 
   private async go() {
@@ -64,38 +65,4 @@ export class ChangeTypeModal extends Modal {
   }
 }
 
-/** The folder a note of type `to` belongs in, or null when it is there already (or the type has no folder). */
-export function targetFolder(plugin: ObjectsPlugin, file: TFile, to: string): string | null {
-  const folder = plugin.store.schema.types[to]?.folder;
-  if (!folder) return null;
-  const f = normalizePath(folder);
-  return file.path.startsWith(f + '/') ? null : f;
-}
-
-/** Sets `type`, adds the new type's empty fields (or the values picked for them), keeps every other field, and moves the
- *  note to the type's folder. */
-export async function changeType(plugin: ObjectsPlugin, file: TFile, to: string, values: Record<string, unknown> = {}): Promise<TFile> {
-  const app = plugin.app, s = plugin.store.schema, spec = s.types[to];
-  if (!spec) throw new Error(`there is no type ${to}`);
-  plugin.typeGuard?.expect(file.path, to);   // this plugin's own write, not a raw edit
-  await app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-    const plan = typeChange(s, to, Object.keys(fm));
-    fm.type = to;
-    for (const a of plan.add) fm[a.field] = values[a.field] ?? a.empty;
-  });
-  const dest = targetFolder(plugin, file, to);
-  if (dest) {
-    let at = '';
-    for (const part of dest.split('/')) {
-      at = at ? `${at}/${part}` : part;
-      const have = app.vault.getAbstractFileByPath(at);
-      if (!have) await app.vault.createFolder(at);
-      else if (!(have instanceof TFolder)) throw new Error(`${at} is a file, not a folder`);
-    }
-    let path = normalizePath(`${dest}/${file.name}`);
-    if (app.vault.getAbstractFileByPath(path)) path = normalizePath(`${dest}/${safeName(`${file.basename} (${spec.label})`)}.${file.extension}`);
-    await app.fileManager.renameFile(file, path);
-  }
-  new Notice(`${file.basename} is now ${/^[aeiou]/i.test(spec.label) ? 'an' : 'a'} ${spec.label.toLowerCase()}`);
-  return file;
-}
+export { changeType, targetFolder } from './apply-type';
