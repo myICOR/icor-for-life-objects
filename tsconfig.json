@@ -27,6 +27,7 @@
   },
   "include": [
     "src/**/*.ts",
+    "kit/**/*.ts",
     "test/**/*.ts"
   ],
   "exclude": [

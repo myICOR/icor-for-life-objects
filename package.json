@@ -1,19 +1,23 @@
 {
   "name": "icor-for-life-objects",
-  "version": "1.0.2",
+  "version": "2.0.0",
   "private": true,
-  "description": "ICOR for Life - Objects - your notes as connected objects: new objects from the schema, typed links, a line of the daily note into an object, and a Connections panel.",
+  "description": "Work with your notes as connected objects, the ICOR way. Create any type from its template, link the right kind of note and see what a note connects to. Part of the ICOR for Life suite. Works best with the free ICOR for Life folder from myicor.com.",
+  "author": "Paperless Movement S.L.",
   "license": "PolyForm-Shield-1.0.0",
   "type": "module",
   "scripts": {
     "build": "node esbuild.config.mjs production",
     "dev": "node esbuild.config.mjs",
+    "kit:build": "node kit/build.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src styles.css",
     "test": "node --test test/*.test.mjs",
     "gate": "npm run typecheck && npm run build && npm run lint && npm test"
   },
   "devDependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
     "@eslint/css": "^2.0.0",
     "@types/node": "^24.0.0",
     "esbuild": "^0.28.2",

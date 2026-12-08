@@ -1,6 +1,6 @@
 import { TAbstractFile, TFile, parseYaml, setIcon } from 'obsidian';
 import type ObjectsPlugin from './main';
-import { typeOfViewName, viewTypes } from './core';
+import { typeOfViewName, viewGroups, viewTypes } from './core';
 import { typeVars } from './typed-links';
 
 const ICON = 'ico-base-view-icon';
@@ -11,8 +11,13 @@ const ICON = 'ico-base-view-icon';
  *  Nothing is written to the base: Obsidian draws its own menu and this only recolours the icons it drew. */
 export class BaseViewLook {
   private views = new Map<string, Record<string, string>>();   // base path → view name → type
+  private groups = new Map<string, Record<string, string>>();  // base path → view name → group field
+  private reading = new Set<string>();
   private watched = new WeakSet<HTMLElement>();
-  private observers: MutationObserver[] = [];
+  /** 1.24.1: each watcher with the element it watches, so a watcher whose element left the page (its tab closed, its
+   *  menu shut) is let go. Before, a closed base's toolbar watcher stayed, and with it the whole view: Bases' query
+   *  results and table, about 4.3 MB per base opened and closed (scale test, 7 Dec 2026). */
+  private observers = new Map<MutationObserver, HTMLElement>();
 
   constructor(private plugin: ObjectsPlugin) {}
 
@@ -20,19 +25,26 @@ export class BaseViewLook {
     const { app } = this.plugin;
     // the views menu opens as a popover on <body>: watch only <body>'s own children, then the menu while it is open
     const body = new MutationObserver((records) => {
-      for (const r of records) for (const n of Array.from(r.addedNodes)) {
-        if (n.instanceOf(HTMLElement) && n.matches('.menu.bases-toolbar-views-menu')) this.watch(n, () => this.activeBase());
+      let gone = false;
+      for (const r of records) {
+        if (r.removedNodes.length) gone = true;
+        for (const n of Array.from(r.addedNodes)) {
+          if (n.instanceOf(HTMLElement) && n.matches('.menu.bases-toolbar-views-menu')) this.watch(n, () => this.activeBase());
+        }
       }
+      // a menu shut: its watcher goes with it
+      if (gone) this.prune();
     });
     body.observe(document.body, { childList: true });
-    this.observers.push(body);
-    this.plugin.register(() => { for (const o of this.observers) o.disconnect(); this.observers = []; this.restoreAll(); });
+    this.observers.set(body, document.body);
+    this.plugin.register(() => { for (const o of this.observers.keys()) o.disconnect(); this.observers.clear(); this.restoreAll(); });
 
+    // a tab closed is a layout change: the watchers of what it showed go before anything is watched anew
     this.plugin.registerEvent(app.workspace.on('layout-change', () => this.scan()));
     this.plugin.registerEvent(app.workspace.on('active-leaf-change', () => this.scan()));
     this.plugin.registerEvent(app.vault.on('modify', (f) => this.changed(f)));
-    this.plugin.registerEvent(app.vault.on('rename', (f, old) => { this.views.delete(old); this.changed(f); }));
-    this.plugin.registerEvent(app.vault.on('delete', (f) => { this.views.delete(f.path); }));
+    this.plugin.registerEvent(app.vault.on('rename', (f, old) => { this.views.delete(old); this.groups.delete(old); this.changed(f); }));
+    this.plugin.registerEvent(app.vault.on('delete', (f) => { this.views.delete(f.path); this.groups.delete(f.path); }));
     this.scan();
   }
 
@@ -44,6 +56,17 @@ export class BaseViewLook {
     for (const menu of Array.from(document.querySelectorAll<HTMLElement>('.menu.bases-toolbar-views-menu'))) this.mark(menu, this.activeBase());
   }
 
+  /** What a base's view shows, as read from its file: its one type (else null) and the field it groups by (else null).
+   *  Undefined until the base is read; reading it then dresses its cells again (BaseCells). */
+  viewOf(base: TFile, view: string): { type: string | null; group: string | null } | undefined {
+    const known = this.views.get(base.path);
+    if (!known) {
+      if (!this.reading.has(base.path)) { this.reading.add(base.path); void this.read(base).finally(() => { this.reading.delete(base.path); if (this.plugin.options.baseViewLook) this.plugin.baseCells?.scan(); }); }
+      return undefined;
+    }
+    return { type: known[view] ?? typeOfViewName(view, this.plugin.store.schema), group: this.groups.get(base.path)?.[view] ?? null };
+  }
+
   private changed(f: TAbstractFile) {
     if (!(f instanceof TFile) || f.extension !== 'base') return;
     this.views.delete(f.path);
@@ -52,13 +75,35 @@ export class BaseViewLook {
 
   /** The views button of every open base. */
   private scan() {
+    this.prune();
     if (!this.plugin.options.baseViewLook) return;
     this.plugin.app.workspace.iterateAllLeaves((leaf) => {
-      const file = (leaf.view as { file?: TFile | null }).file ?? null;
       const el = leaf.view.containerEl.querySelector<HTMLElement>('.bases-toolbar-views-menu:not(.menu)');
-      if (el) this.watch(el, () => (file?.extension === 'base' ? file : null));
+      // the base the leaf shows now (1.15.0): a leaf that opens another base keeps its toolbar, so never the one seen
+      // first. 1.24.1: found from the toolbar each time, never kept: a watcher holds no leaf and no view
+      if (el?.isConnected) this.watch(el, () => this.baseOf(el));
     });
   }
+
+  /** The base shown by the open leaf that holds `el` (null when none does: its tab closed). */
+  private baseOf(el: HTMLElement): TFile | null {
+    let file: TFile | null = null;
+    this.plugin.app.workspace.iterateAllLeaves((leaf) => {
+      if (file || !leaf.view.containerEl.contains(el)) return;
+      const f = (leaf.view as { file?: TFile | null }).file ?? null;
+      if (f?.extension === 'base') file = f;
+    });
+    return file;
+  }
+
+  /** Every watcher whose element left the page is let go (1.24.1). */
+  prune() {
+    // a tab moved to another pane leaves the page for a moment: it is watched again when the next scan finds it
+    for (const [o, el] of this.observers) if (!el.isConnected) { o.disconnect(); this.observers.delete(o); this.watched.delete(el); }
+  }
+
+  /** How many watchers are held (for the tests and the leak check). */
+  watching(): number { return this.observers.size; }
 
   private activeBase(): TFile | null {
     const f = (this.plugin.app.workspace.getMostRecentLeaf()?.view as { file?: TFile | null } | undefined)?.file;
@@ -71,11 +116,11 @@ export class BaseViewLook {
     if (this.watched.has(el)) return;
     this.watched.add(el);
     const o = new MutationObserver(() => {
-      if (!el.isConnected) { o.disconnect(); this.observers.remove(o); return; }
+      if (!el.isConnected) { o.disconnect(); this.observers.delete(o); this.watched.delete(el); return; }
       this.mark(el, base());
     });
     o.observe(el, { childList: true, subtree: true });
-    this.observers.push(o);
+    this.observers.set(o, el);
   }
 
   private mark(root: HTMLElement, base: TFile | null) {
@@ -138,9 +183,11 @@ export class BaseViewLook {
 
   private async read(base: TFile) {
     try {
-      const parsed = parseYaml(await this.plugin.app.vault.cachedRead(base)) as { views?: unknown } | null;
-      this.views.set(base.path, viewTypes(parsed?.views, this.plugin.store.schema));
+      const parsed = parseYaml(await this.plugin.app.vault.cachedRead(base)) as { views?: unknown; filters?: unknown } | null;
+      this.groups.set(base.path, viewGroups(parsed?.views));
+      this.views.set(base.path, viewTypes(parsed?.views, this.plugin.store.schema, parsed?.filters));
     } catch {
+      this.groups.set(base.path, {});
       this.views.set(base.path, {});   // a base Obsidian cannot read either: names only
     }
   }

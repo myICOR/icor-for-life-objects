@@ -1,7 +1,9 @@
 import { AbstractInputSuggest, App, Modal, Notice, TFile, TFolder, getIconIds, normalizePath, prepareFuzzySearch, setIcon } from 'obsidian';
+import { segmentedControl } from './icor-kit';
 import type ObjectsPlugin from './main';
-import { OBJECTS_BASE, OBJECTS_BASE_BEFORE, addObjectsView, buildType, noun, parentChoices, plural, pluralLabel, removeObjectsView, singular, typeBase, type NewTypeInput } from './core';
-import { actionBar, button, field as inputField, inkRoot } from './ui';
+import { OBJECTS_BASE, OBJECTS_BASE_BEFORE, addObjectsView, fuzzyFilter, buildType, isAddedType, noun, parentChoices, plural, pluralLabel, removeObjectsView, singular, typeBase, type NewTypeInput } from './core';
+import { actionBar, button, field as inputField, inkRoot, keepFootClear } from './ui';
+import { SHIPPED } from './vaultschema';
 
 /** Objects.base: in 11 Databases, or where it was before (05 Databases, 07 Databases, or the top of the vault in the first 3.0 builds). */
 export function objectsBaseFile(app: App): TFile | null {
@@ -53,7 +55,7 @@ export const objectCount = (plugin: ObjectsPlugin, type: string) => plugin.store
 /** Takes back a type someone added, while no object has it: its schema entry, template, base, view and empty folder. */
 export async function removeType(plugin: ObjectsPlugin, type: string): Promise<void> {
   const app = plugin.app, spec = plugin.store.schema.types[type];
-  if (!spec?.color) throw new Error('only a type you added can be removed here');
+  if (!spec || !isAddedType(plugin.store.schema, type, SHIPPED)) throw new Error('only a type you added can be removed here');
   const n = objectCount(plugin, type);
   if (n) throw new Error(`${n} ${n === 1 ? spec.label.toLowerCase() : pluralLabel(type, spec).toLowerCase()} still exist${n === 1 ? 's' : ''}; delete or retype them first`);
   const f = app.vault.getAbstractFileByPath(normalizePath(plugin.options.schemaPath));
@@ -75,14 +77,14 @@ export class IconSuggest extends AbstractInputSuggest<string> {
   constructor(app: App, input: HTMLInputElement, picked: (icon: string) => void) {
     super(app, input);
     this.limit = 40;
+    keepFootClear(this, input);
     this.onSelect((v) => { this.setValue(v); this.close(); picked(v); });
   }
   protected getSuggestions(query: string): string[] {
     const ids = getIconIds().map((i) => i.replace(/^lucide-/, ''));
     const q = query.trim();
     if (!q) return ids.slice(0, 40);
-    const match = prepareFuzzySearch(q);
-    return ids.map((id) => ({ id, r: match(id) })).filter((x) => x.r).sort((a, b) => (b.r?.score ?? 0) - (a.r?.score ?? 0)).map((x) => x.id);
+    return fuzzyFilter(ids, (id) => id, q, prepareFuzzySearch);
   }
   renderSuggestion(icon: string, el: HTMLElement) {
     el.addClass('ico-mention');
@@ -144,20 +146,20 @@ export class NewTypeModal extends Modal {
     stops.push(kindSel);
 
     // where it lives: the person's own world, or what others made
-    const seg = row('Where it lives').createDiv({ cls: 'ik-seg ico-seg', attr: { role: 'radiogroup', tabindex: '0', 'aria-label': 'Where it lives' } });
-    const opts: [NewTypeInput['world'], string][] = [['inner', 'Inner World: yours'], ['outer', 'Outer World: made by others']];
-    const btns = opts.map(([w, label]) => {
-      const b = seg.createEl('button', { text: label, attr: { type: 'button', role: 'radio', tabindex: '-1' } });
-      b.addEventListener('click', () => pick(w));
-      return b;
+    // kit 1.8.0: the kit's one segmented control (roving focus, arrows choose); I and O still pick
+    const worldSeg = segmentedControl(row('Where it lives'), {
+      label: 'Where it lives', role: 'radiogroup', cls: 'ico-seg', value: 'inner',
+      options: [{ value: 'inner', label: 'Inner World: yours', key: 'I' }, { value: 'outer', label: 'Outer World: made by others', key: 'O' }],
+      onChange: (w) => { this.input.world = w as NewTypeInput['world']; },
     });
-    const pick = (w: NewTypeInput['world']) => { this.input.world = w; opts.forEach(([x], i) => btns[i]?.toggleClass('is-sel', x === w)); };
-    pick('inner');
+    const seg = worldSeg.el;
+    this.input.world = 'inner';
     seg.addEventListener('keydown', (ev) => {
-      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key)) { ev.preventDefault(); pick(this.input.world === 'inner' ? 'outer' : 'inner'); }
-      else if (ev.key === 'Enter' && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); next(seg); }
-      else if (ev.key.toLowerCase() === 'i') pick('inner');
-      else if (ev.key.toLowerCase() === 'o') pick('outer');
+      if (ev.key === 'Enter' && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); next(seg); return; }
+      const k = ev.key.toLowerCase();
+      if (k !== 'i' && k !== 'o') return;
+      const w = k === 'i' ? 'inner' : 'outer';
+      worldSeg.set(w); this.input.world = w; worldSeg.focus();
     });
     stops.push(seg);
 
@@ -191,7 +193,7 @@ export class NewTypeModal extends Modal {
 
     const foot = actionBar(contentEl, [[['↵'], 'next'], [['↑', '↓'], 'choose']]);
     button(foot, 'Cancel').addEventListener('click', () => this.close());
-    button(foot, 'Create type', { kind: 'marker', keys: ['⌘', '↵'] }).addEventListener('click', () => { void this.submit(); });
+    button(foot, 'Create type', { kind: 'primary', keys: ['⌘', '↵'] }).addEventListener('click', () => { void this.submit(); });
   }
 
   private async submit() {

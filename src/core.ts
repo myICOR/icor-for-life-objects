@@ -1,9 +1,12 @@
 import { couldBeDay } from './dates';
+import { DAILY_TYPE, dailyFolderIn, defaultSchema, folderIn, folderVariants, paletteIn, stageIn, typeColorIn, type KitSchema } from './icor-kit';
 /* The schema and the text rules, without Obsidian, so the tests run them in plain Node. */
 
-export interface LinkSpec { to: string; many: boolean }
+export interface LinkSpec { to: string; many: boolean; /** what a person reads for the field, when the schema gives one */ label?: string }
 export interface TypeSpec {
   label: string;
+  /** the fields a fresh note shows under its title, after the required ones (1.18.0) */
+  quick?: string[];
   description: string;
   folder: string | null;
   template: string | null;
@@ -15,22 +18,29 @@ export interface TypeSpec {
   links: Record<string, LinkSpec>;
   path?: string;
   sections?: string[];
-  /** a colour for links to this type; types someone adds get one from NEW_TYPE_COLOURS */
+  /** the type's colour: a key of the schema's `palette` ("teams", "input"…), or a hex of the person's own; without it the
+   *  type wears its folder's stage colour */
   color?: string;
   /** optional fields the New object form asks for (the fields someone gave a type they added) */
   ask?: string[];
   /** a kind of another type (a restaurant is a kind of company): it has that type's fields and links too, and counts as
    *  one wherever that type is asked for (a person's companies, @company/…) */
   extends?: string;
+  /** the words an option is shown with, by field and value (`labels.status.active: "Started"`); the value stays as written */
+  labels?: Record<string, Record<string, string>>;
 }
 export interface Schema {
   schema: number;
   common: string[];
+  /** the fields any type may carry without listing them: `from`, the note an object was made in (scaffold 4 Dec 2026) */
+  shared?: string[];
   /** the numbered folders, folder → what it holds (`rooms` in a schema from before the ICOR stages) */
   folders?: Record<string, string>;
   rooms?: Record<string, string>;
   /** the ICOR stages and their folders (Input, Control, Output; Refine has none) */
   stages?: Record<string, { label: string; color?: string; folders: string[]; about?: string }>;
+  /** the colours a type can wear, key → hex: the four stages and `teams` (goals and projects) (2026-12-02) */
+  palette?: Record<string, string>;
   my_life: string[];
   worlds?: { inner: string; outer: string };
   /** which file goes in which folder of the files folder, by extension: folder → its extensions (2026-11-30) */
@@ -64,10 +74,29 @@ export function safeName(title: string): string {
   return title.replace(/[[\]#^|\\/:*?"<>]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[.\s]+|[.\s]+$/g, '');
 }
 
-/** A journal slug: lower case, hyphenated, at most six words. */
+/** Words a file name never ends on: a slug cut after "about the" reads as cut mid-phrase (English and German). */
+const DANGLING = new Set([
+  'a', 'an', 'the', 'and', 'or', 'but', 'nor', 'so', 'to', 'of', 'in', 'on', 'at', 'for', 'with', 'about', 'from', 'by', 'as', 'into', 'onto',
+  'over', 'under', 'after', 'before', 'between', 'through', 'without', 'than', 'via', 'per', 'my', 'your', 'our', 'his', 'her', 'their', 'its',
+  'this', 'that', 'these', 'those', 'is', 'are', 'was', 'be',
+  'der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'einem', 'einer', 'und', 'oder', 'mit', 'im', 'am', 'zu', 'zum', 'zur', 'von',
+  'vom', 'für', 'fur', 'auf', 'über', 'uber', 'nach', 'bei', 'mein', 'meine',
+]);
+const SLUG_WORDS = 8, SLUG_CHARS = 60;
+
+/** A journal slug: lower case, hyphenated, at most eight words and 60 characters, cut between words and never ending on
+ *  a small word ("coffee-with-alex-rivera-about-the" ends "…-rivera", or runs on to the words after it). */
 export function slugify(title: string): string {
-  return title.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
-    .split(/\s+/).filter(Boolean).slice(0, 6).join('-');
+  const all = title.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+    .split(/\s+/).filter(Boolean);
+  const words: string[] = [];
+  for (const w of all) {
+    if (!words.length && w.length > SLUG_CHARS) { words.push(w.slice(0, SLUG_CHARS)); break; }
+    if (words.length >= SLUG_WORDS || (words.length && [...words, w].join('-').length > SLUG_CHARS)) break;
+    words.push(w);
+  }
+  while (words.length > 1 && DANGLING.has(words[words.length - 1] as string)) words.pop();
+  return words.join('-');
 }
 
 /** Template text with the core Templates placeholders filled. */
@@ -112,13 +141,35 @@ export function withOriginal(text: string, words: string): string {
   return `${text.slice(0, after)}\n${words}\n${text.slice(after).replace(/^\n+/, '\n')}`;
 }
 
-/** A line as a title: no list marker, task box, heading hashes or trailing links. */
+/** A line as a title: no list marker, task box, heading hashes, trailing links or embeds. An embed (`![[Nadia Brooks]]`,
+ *  an object shown in the line) is the object, not words, so it is left out: a line of only an embed has no title. */
 export function lineTitle(line: string): string {
-  return line.replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '').replace(/^#+\s+/, '').replace(/\s*→\s*\[\[[^\]]+\]\]\s*$/, '')
-    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/[*_~`=]/g, '').trim();
+  // a line of only embeds is the object(s) it shows: no words; an embed among words reads as its name
+  // ("Coffee with ![[Alex Rivera]] about the launch" is "Coffee with Alex Rivera about the launch"); one carried on at
+  // the end ("… → ![[x]]") is left out like a carried-on link
+  if (!line.replace(EMBED_ANY, ' ').replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '').replace(/[\s→]+/g, '')) return '';
+  return line.replace(/(?:\s*→\s*!\[\[[^\]]*\]\])+\s*$/, '').replace(EMBED_NAMED, (_m, t: string, shown?: string) => ` ${shown?.trim() || t.trim().split('/').pop()} `).replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '').replace(/^#+\s+/, '').replace(CARRIED_ON, '')
+    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/[*_~`=]/g, '').replace(/(?:\s*→)+\s*$/, '').replace(/\s+/g, ' ').trim();
 }
 
-export interface DayLine { line: number; text: string; linked: string[] }
+/** Any embed in a line, `![[…]]`, to leave out of its words. */
+const EMBED_ANY = /!\[\[[^\]]*\]\]/g;
+/** An embed with its note and shown words: `![[People/Alex Rivera#Notes|Alex]]` gives "People/Alex Rivera", "Alex". */
+const EMBED_NAMED = /!\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g;
+/** The notes a line embeds, in order, without heading or display text: `![[People/Nadia Brooks#Notes|Nadia]]` is
+ *  "People/Nadia Brooks". */
+export function lineEmbeds(line: string): string[] {
+  const out: string[] = [];
+  for (const m of line.matchAll(/!\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g)) {
+    const t = (m[1] ?? '').trim();
+    if (t && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
+
+/** One line of a daily note: where it is, its text, the notes it links, and the words a link shows for its note
+ *  ("→ [[2026-12-02_coffee-with-alex|Coffee with Alex]]" gives "Coffee with Alex" for that entry). */
+export interface DayLine { line: number; text: string; linked: string[]; shown: Record<string, string>; embeds: string[] }
 /** The writing of a daily note, line by line: no frontmatter, no blank lines, no headings. */
 export function dayLines(md: string): DayLine[] {
   const lines = md.split('\n');
@@ -128,8 +179,13 @@ export function dayLines(md: string): DayLine[] {
   for (; i < lines.length; i++) {
     const raw = lines[i] ?? '';
     if (!raw.trim() || /^#{1,6}\s/.test(raw) || /^```/.test(raw)) continue;
-    const linked = [...raw.matchAll(/\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g)].map((m) => (m[1] ?? '').trim());
-    out.push({ line: i, text: raw, linked });
+    const linked: string[] = [], shown: Record<string, string> = {};
+    for (const m of raw.matchAll(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g)) {
+      const t = (m[1] ?? '').trim();
+      linked.push(t);
+      if (m[2]?.trim() && !shown[t]) shown[t] = m[2].trim();
+    }
+    out.push({ line: i, text: raw, linked, shown, embeds: lineEmbeds(raw) });
   }
   return out;
 }
@@ -167,7 +223,8 @@ const FIELD_LABELS: Record<string, string> = {
 export function fieldLabel(field: string): string {
   const known = FIELD_LABELS[field];
   if (known) return known;
-  const n = field.replace(/_/g, ' ');
+  // a link field reads as what it holds: linked_people → People, not "linked people"
+  const n = field.replace(/^linked_/, '').replace(/_/g, ' ').trim();
   return n.charAt(0).toUpperCase() + n.slice(1);
 }
 
@@ -175,15 +232,160 @@ export function fieldLabel(field: string): string {
 
 export interface MentionTrigger { start: number; query: string }
 /** "…in the call at @organization/my" → { start: index of @, query: "organization/my" }. An @ counts at the start of a
- *  line or after a space or bracket (never inside an e-mail address). Before a slash the query is one word; after it,
- *  a name may have spaces. */
-export function mentionTrigger(before: string): MentionTrigger | null {
+ *  line or after a space or bracket (never inside an e-mail address). One word always opens the list. A name may have
+ *  spaces ("@Nadia Br", "@cedar valley med") while the words typed so far still name something: `matches` says whether
+ *  any object, type or day does (the suggester hands in its vault). 1.24.3: a name that names nothing yet stays open too
+ *  while it still looks like a name being written (letters, spaces, hyphens and apostrophes, up to five words): "@Sara
+ *  Kim" offers "New person “Sara Kim”". It closes on a newline, a second @, a link, a double space, a digit or a sixth
+ *  word, and on . , ; ! ? : at the end when nothing matches; Esc closes it for that @ (the suggester remembers it).
+ *  After `type/` the name may have spaces as before: it is what a new object is called (2026-12-04). */
+export function mentionTrigger(before: string, matches: (query: string) => boolean = () => false): MentionTrigger | null {
+  const m = before.match(/(?:^|[\s([{"'])@([^@\n]{0,80})$/u);
+  if (!m) return null;
+  const query = m[1] ?? '';
+  const hit = { start: before.length - query.length - 1, query };
+  if (/[[\]|#^]/.test(query)) return null;
+  // one word, as it always was
+  if (/^[\p{L}\p{N}_-]*$/u.test(query)) return hit;
   // a day in words may have spaces and dots in it ("@next thursday", "@3.12."): only while it can still be a day
-  const day = before.match(/(?:^|[\s([{"'])@([\p{L}\p{N}][\p{L}\p{N} ./-]{0,30})$/u);
-  const m = day && couldBeDay(day[1] ?? '') ? day : before.match(/(?:^|[\s([{"'])@([\p{L}\p{N}_-]*(?:\/[^@[\]|#^\n]*)?)$/u);
-  if (!m || m.index === undefined) return null;
-  const at = before.length - (m[1]?.length ?? 0) - 1;
-  return { start: at, query: m[1] ?? '' };
+  if (/^[\p{L}\p{N}][\p{L}\p{N} ./-]{0,30}$/u.test(query) && couldBeDay(query)) return hit;
+  // @type/… : the name of a new one may have spaces; it stops at punctuation no title has, when nothing matches
+  if (/^[\p{L}\p{N}_-]+\//u.test(query)) return /[,;!?:]$/.test(query) && !matches(query) ? null : hit;
+  if (!/^[\p{L}\p{N}_]/u.test(query) || /\s\s/.test(query)) return null;
+  if (/[.,;!?:]$/.test(query) && !matches(query)) return null;
+  // 1.24.3: a name being written stays open, whether or not it names anything yet ("@Sara Kim" → New person “Sara Kim”)
+  if (nameBeingWritten(query)) return hit;
+  // the words before the last space must still name something; the word being typed may not yet
+  const cut = query.lastIndexOf(' ');
+  if (cut < 0) return hit;
+  return matches(query.slice(0, cut)) ? hit : null;
+}
+
+/** Whether the words after @ still look like a name being written (1.24.3): letters, hyphens and apostrophes, single
+ *  spaces between, up to five words, a space after the last one allowed ("Sara Kim", "Mary-Jane O'Neil ", "Ludwig van
+ *  Beethoven"). A digit, any other mark, or a sixth word is no name. */
+export function nameBeingWritten(query: string): boolean {
+  if (!/^\p{L}[\p{L}\p{M}'\u2019-]*(?: [\p{L}\p{M}'\u2019-]+)* ?$/u.test(query)) return false;
+  return query.trim().split(' ').length <= 5;
+}
+
+/** A name's words for matching: folded (any case, accents away), split at spaces, dashes, slashes, brackets, quotes and
+ *  dots; a comma or ! stays on its word, so "mike," is no start of "Mike". */
+export const mentionWords = (t: string): string[] => fold(t).split(/[\s\-\u2013\u2014_/()[\]{}"'\u2018\u2019\u201c\u201d.&+]+/u).filter(Boolean);
+
+/** How well a typed query names one of `names` (a title and its aliases): 0 the name starts with it, 1 every typed word
+ *  starts a word of the name in order from its first word ("nadia br" → Nadia Brooks), 2 the same from a later word
+ *  ("cedar med" → Cedar Valley Medical Center, "brooks" → Nadia Brooks); null when the words don't fit. */
+export function mentionTier(names: readonly string[], query: string): number | null {
+  const q = fold(query).replace(/\s+/g, ' ');
+  const qw = mentionWords(query);
+  if (!q || !qw.length) return null;
+  let best: number | null = null;
+  for (const name of names) {
+    if (!name) continue;
+    if (fold(name).replace(/\s+/g, ' ').startsWith(q)) return 0;
+    const w = mentionWords(name);
+    let at = -1, first = -1;
+    for (const word of qw) {
+      let i = at + 1;
+      while (i < w.length && !(w[i] as string).startsWith(word)) i++;
+      if (i >= w.length) { at = -2; break; }
+      if (first < 0) first = i;
+      at = i;
+    }
+    if (at === -2) continue;
+    const tier = first === 0 ? 1 : 2;
+    if (best === null || tier < best) best = tier;
+  }
+  return best;
+}
+export const mentionMatches = (names: readonly string[], query: string) => mentionTier(names, query) !== null;
+
+/** The @ list's order: names that start with what was typed, then word by word (mentionTier), shorter names first among
+ *  equals; then Obsidian's fuzzy match (fuzzyFilter) for what the words miss, best score first. */
+/** A typo away (1.21.0, flow qualification: "@Pcao" found nothing): the query, three letters or more, is one edit from the
+ *  start of a word of the name (a letter swapped with the next, one missing, one extra or one wrong), two edits from six
+ *  letters on. Damerau–Levenshtein on the folded words, so "Pcao" finds Paco and "Mren" finds Maren. */
+export function typoNear(names: readonly string[], query: string): boolean {
+  const q = typoQuery(query);
+  if (!q) return false;
+  for (const name of names) for (const w of typoWords(name)) if (typoWord(q, w)) return true;
+  return false;
+}
+/** The typed words as typoNear compares them (folded, no spaces); '' when too short for a typo (under three letters). */
+export const typoQuery = (query: string): string => { const q = fold(query).replace(/\s+/g, ''); return q.length < 3 ? '' : q; };
+/** How many edits a typo may be: one, two from six letters on. */
+export const typoMax = (q: string): number => (q.length >= 6 ? 2 : 1);
+/** A name's words as typoNear compares them (1.24.0: the vault index keeps them per note, so a typo is looked up among
+ *  the vault's words, each once, not in every note's name). */
+export const typoWords = (name: string): string[] => fold(name).split(/[\s\-_(),.]+/).filter(Boolean);
+/** Is the folded query `q` (typoQuery) a typo away from the start of the folded word `w`? */
+export function typoWord(q: string, w: string): boolean {
+  const max = typoMax(q);
+  for (const len of [q.length - 1, q.length, q.length + 1]) {
+    if (len < 2 || len > w.length) continue;
+    if (editDistance(q, w.slice(0, len)) <= max) return true;
+  }
+  return false;
+}
+
+function editDistance(a: string, b: string): number {
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+  for (let j = 0; j <= b.length; j++) d[0]![j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+    let v = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cost);
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, d[i - 2]![j - 2]! + 1);
+    d[i]![j] = v;
+  }
+  return d[a.length]![b.length]!;
+}
+
+export function mentionRank<T>(items: T[], names: (x: T) => readonly string[], query: string, prepare?: FuzzyPrepare): T[] {
+  if (!fold(query)) return items;
+  const ranked = items.map((x, i) => ({ x, i, t: mentionTier(names(x), query), n: (names(x)[0] ?? '').length }))
+    .filter((e) => e.t !== null).sort((a, b) => (a.t ?? 0) - (b.t ?? 0) || a.n - b.n || a.i - b.i).map((e) => e.x);
+  const taken = new Set(ranked);
+  const rest = items.filter((x) => !taken.has(x));
+  const fuzzy = prepare
+    ? fuzzyFilter(rest, (x) => names(x)[0] ?? '', query, prepare)
+    : rest.filter((x) => names(x).some((n) => fold(n).includes(fold(query))));
+  // a name a typo away comes before loose letter-by-letter matches ("@Pcao": Paco before "A podcast about…")
+  const typos = items.filter((x) => !taken.has(x) && typoNear(names(x), query));
+  const t = new Set(typos);
+  return [...ranked, ...typos, ...fuzzy.filter((x) => !t.has(x))];
+}
+
+/** The name a new object made from an @ takes: its spaces and capitals as typed, ends trimmed; a person or company typed
+ *  all in small letters gets a capital on each word ("nadia brooks" → "Nadia Brooks"), while "Ludwig van Beethoven"
+ *  stays as it was typed. */
+export function mentionName(type: string, typed: string): string {
+  const name = typed.trim();
+  if ((type !== 'person' && type !== 'company') || name !== name.toLowerCase()) return name;
+  return name.split(' ').map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(' ');
+}
+
+/** Words that never belong to a name, however they are written: the glue of a sentence (`@Mike said hi`). */
+const NOT_NAME_WORDS = new Set(('a an and or but nor so yet if then than that this these those there here is are was were be been am ' +
+  'do does did has have had would can could should shall might must not no yes to of in on at by for from with ' +
+  'without about into onto over under after before since until up down out off again said says say told tells asked asks ' +
+  'thinks thought wants wanted likes liked loves loved knows knew met meets called calls sent sends hi hello hey thanks ' +
+  'thank please ok okay i me my mine we us our you your he him his she her it its they them their who what when where why how ' +
+  'just also too very really today tomorrow yesterday now later soon').split(' '));
+/** The small words inside a name (`Ludwig van Beethoven`, `Maria de la Cruz`): lower case, never first or last. */
+const NAME_PARTICLES = new Set(['van', 'von', 'der', 'den', 'de', 'del', 'della', 'di', 'da', 'dos', 'das', 'du', 'la', 'le', 'ten', 'ter', 'bin', 'bint', 'al', 'ibn', 'y', 'zu']);
+/** Objects 1.24.4: whether the words after @ look like a person's name, so Enter may make that person at once: one to
+ *  three words, each starting with a capital letter (`Sara Kim`, `Mary-Jane O'Neil`, `Zoë`), a name's small words
+ *  inside it (`Ludwig van Beethoven`), and no word that is the glue of a sentence (`Mike said hi`, `Mike Said Hi`). */
+export function looksLikeName(typed: string): boolean {
+  const words = typed.trim().split(/\s+/).filter(Boolean);
+  if (!words.length || words.length > 3) return false;
+  return words.every((w, i) => {
+    const lower = w.toLowerCase();
+    if (NAME_PARTICLES.has(w) && i > 0 && i < words.length - 1) return true;
+    if (NOT_NAME_WORDS.has(lower)) return false;
+    return /^\p{Lu}[\p{L}\p{M}'’-]*$/u.test(w);
+  });
 }
 
 export interface MentionQuery { typeKey: string | null; q: string }
@@ -246,33 +448,63 @@ export const fieldIdOf = (name: string) => name.normalize('NFKD').replace(/[̀-�
 export const PLACES = { input: '#5271FC', control: '#52F49A', output: '#FD63FF', refine: '#F8A73E', teams: '#8863F3', gold: '#E6C77E', aynic: '#1FC2B2' } as const;
 export type Place = keyof typeof PLACES;
 
-/** The ICOR stage a folder belongs to, from the schema's stages: "05 Contacts/People" → control. */
-export function stageOfFolder(s: Schema, folder: string | null | undefined): string | null {
-  if (!folder) return null;
-  for (const [k, st] of Object.entries(s.stages ?? {})) if (st.folders.some((f) => folder === f || folder.startsWith(`${f}/`))) return k;
-  return null;
+/** The ICOR stage a folder belongs to, from the schema's stages (the ICOR kit): "05 Contacts/People" → control; a
+ *  folder under the name it had before the folder order of 2 Dec 2026 counts as the folder. */
+export const stageOfFolder = (s: Schema, folder: string | null | undefined): string | null => stageIn(s as unknown as KitSchema, folder);
+
+const HEX = /^#[0-9a-f]{3,8}$/i;
+const isPlace = (k: string): k is Place => Object.prototype.hasOwnProperty.call(PLACES, k);
+
+/** The schema's palette, key → hex: `palette` (2026-12-02), over the stages' own colours (a schema from before). */
+export const paletteOf = (s: Schema): Record<string, string> => paletteIn(s as unknown as KitSchema);
+
+export interface Light { place: Place | null; hex: string | null }
+
+/** A palette key's light: INKLINE's place (its tokens: the light, and a text shade for ink and for paper) while the
+ *  schema keeps INKLINE's colour for it, else the schema's own hex; null for a key the schema does not know. */
+export function keyLight(s: Schema, key: string): Light | null {
+  const hex = paletteOf(s)[key];
+  if (isPlace(key) && (!hex || hex.toLowerCase() === PLACES[key].toLowerCase())) return { place: key, hex: null };
+  return hex ? { place: null, hex } : null;
 }
 
-/** A type's light: one of INKLINE's places (its own colour when that is one, else its stage's), or a colour of the
- *  person's own; neither when the type lives outside the stages. */
-export function typeLight(s: Schema, type: string): { place: Place | null; hex: string | null } {
-  const spec = s.types[type];
-  const own = spec?.color?.trim();
-  const isPlace = (k: string): k is Place => k in PLACES;
-  if (own && /^#[0-9a-f]{3,8}$/i.test(own)) {
-    const lit = (Object.keys(PLACES) as Place[]).find((k) => PLACES[k].toLowerCase() === own.toLowerCase())
-      ?? Object.entries(s.stages ?? {}).find(([k, st]) => isPlace(k) && st.color?.toLowerCase() === own.toLowerCase())?.[0];
-    return lit && isPlace(lit) ? { place: lit, hex: null } : { place: null, hex: own };
-  }
-  const folder = spec?.folder ?? (spec?.extends ? s.types[spec.extends]?.folder : undefined);
-  const st = stageOfFolder(s, folder);
-  return { place: st && isPlace(st) ? st : null, hex: null };
+/** A type's light, from the ICOR kit's typeColor (its own `color`, a palette key or a hex of the person's own; else its
+ *  parent's for a kind of a type, else its folder's stage), shown as INKLINE's place while it is INKLINE's colour for
+ *  that key; neither when it lives outside the stages. */
+export function typeLight(s: Schema, type: string): Light {
+  const c = typeColorIn(s as unknown as KitSchema, type, PLACES);
+  if (!c) return { place: null, hex: null };
+  if (c.key && isPlace(c.key) && c.hex.toLowerCase() === PLACES[c.key].toLowerCase()) return { place: c.key, hex: null };
+  return { place: null, hex: c.hex };
 }
 
-/** The hex a type shows now: its own, else its stage's light (for the colour picker). */
+/** The hex a type shows now: its own, else its stage's light (for the colour picker, and for other plugins). */
 export function typeHex(s: Schema, type: string): string | null {
-  const l = typeLight(s, type);
-  return l.hex ?? (l.place ? PLACES[l.place] : null);
+  return typeColorIn(s as unknown as KitSchema, type, PLACES)?.hex ?? null;
+}
+
+/** What to write for a picked colour: the palette's key when it is one of the palette's colours, else the hex. */
+export function colourKey(s: Schema, hex: string): string {
+  const h = hex.trim().toLowerCase();
+  return Object.entries(paletteOf(s)).find(([, v]) => v.toLowerCase() === h)?.[0]
+    ?? (Object.keys(PLACES) as Place[]).find((k) => PLACES[k].toLowerCase() === h)
+    ?? hex.trim();
+}
+
+/** The swatches a type can take: the schema's palette first, then INKLINE's other place lights; never the marker. */
+export function typeSwatches(s: Schema): string[] {
+  const seen = new Set<string>(), out: string[] = [];
+  for (const h of [...Object.values(paletteOf(s)), ...Object.values(PLACES)]) if (!seen.has(h.toLowerCase())) { seen.add(h.toLowerCase()); out.push(h); }
+  return out;
+}
+
+/** A type the person added here (New type writes "…, a type you added."); only those can be removed. Older ones carry
+ *  a hex of their own as well; a palette key is never the mark, since every shipped type has one now. */
+export function isAddedType(s: Schema, type: string, shipped?: Schema): boolean {
+  const spec = s.types[type];
+  if (!spec) return false;
+  if (/a type you added\.\s*$/.test(spec.description ?? '')) return true;
+  return !!spec.color && HEX.test(spec.color.trim()) && !!shipped && !shipped.types[type];
 }
 
 export interface NewTypeInput { name: string; folderName: string; world: 'inner' | 'outer'; icon: string; fields: string[]; connect: boolean; kindOf?: string }
@@ -307,65 +539,18 @@ export function carriesGoal(fm: Record<string, unknown> | undefined, fields: str
 /** A project or habit that is over (done, dropped, abandoned) still shows, quieter. */
 export const isOver = (status: unknown) => typeof status === 'string' && ['done', 'dropped', 'abandoned', 'archived'].includes(status.trim().toLowerCase());
 
-/** One check-in of a habit, as the Planner logs it: Y done, N not done, _ pending. */
-export interface CheckIn { day: string; mark: 'Y' | 'N' | '_'; note: string }
-
-/** The check-ins in a habit's log note (ICOR Planner 0.21.0: a table under `<!-- habit-log: schema=streak -->`,
- *  Date | Y/N | Note, newest on top). Rows that are not a day and a mark are skipped; the order is kept. */
-export function habitCheckIns(text: string): CheckIn[] {
-  const at = text.indexOf('<!-- habit-log');
-  if (at < 0) return [];
-  const out: CheckIn[] = [];
-  for (const line of text.slice(at).split('\n').slice(1)) {
-    const m = /^\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*([YN_])\s*\|(.*)\|\s*$/i.exec(line.trim());
-    if (m && m[1] && m[2]) out.push({ day: m[1], mark: m[2].toUpperCase() as CheckIn['mark'], note: (m[3] ?? '').trim() });
-    else if (out.length && !line.trim().startsWith('|')) break;
-  }
-  return out;
-}
-
 const DAY_WORDS: Record<string, string> = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
 
-/** How a habit stands, against its rhythm (the Planner logs the days done, so a missing day is a missed one): the
- *  times in a row it was done when it was due, counted back from `today` (today still open does not break it), and the
- *  last day it was done. Daily, weekdays and weekly on set days count due days; weekly without days counts weeks with
- *  a check-in, monthly months. No rhythm: no streak. */
-export function habitStreak(rows: CheckIn[], fm: Record<string, unknown> | undefined, today: string): { streak: number; unit: 'day' | 'time' | 'week' | 'month' | null; last: string | null } {
-  const done = new Set(rows.filter((r) => r.mark === 'Y').map((r) => r.day));
-  const last = [...done].sort().pop() ?? null;
+/** What a habit's streak counts, by its rhythm (the Planner counts the times in a row it was done when due): days for a
+ *  daily habit, weeks for a weekly one without set days, months for a monthly one, otherwise times. */
+export function streakUnit(fm: Record<string, unknown> | undefined): 'day' | 'time' | 'week' | 'month' | null {
   const cadence = typeof fm?.cadence === 'string' ? fm.cadence.trim().toLowerCase() : '';
-  const rawDays = fm?.cadence_days;
-  const days = (Array.isArray(rawDays) ? rawDays : rawDays == null ? [] : [rawDays]).map((d) => Object.keys(DAY_WORDS).indexOf(String(d).trim().toLowerCase().slice(0, 3))).filter((i) => i >= 0);
-  const start = typeof fm?.started_on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(fm.started_on) ? fm.started_on : '0000-00-00';
-  const ymd = (d: Date) => d.toISOString().slice(0, 10);
-  const at = (day: string) => { const [y, m, dd] = day.split('-').map(Number); return new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, dd ?? 1)); };
-  const monIdx = (d: Date) => (d.getUTCDay() + 6) % 7;   // Monday 0 … Sunday 6
-  let streak = 0;
-  if (cadence === 'daily' || cadence === 'weekdays' || (cadence === 'weekly' && days.length)) {
-    const due = (d: Date) => cadence === 'daily' || (cadence === 'weekdays' ? monIdx(d) < 5 : days.includes(monIdx(d)));
-    for (let d = at(today), i = 0; i < 1500 && ymd(d) >= start; d.setUTCDate(d.getUTCDate() - 1), i++) {
-      if (!due(d)) continue;
-      if (done.has(ymd(d))) streak++;
-      else if (ymd(d) !== today) break;
-    }
-    return { streak, unit: cadence === 'daily' ? 'day' : 'time', last };
-  }
-  if (cadence === 'weekly' || cadence === 'monthly') {
-    // a period counts when any day in it was done; the one we are in may still be open
-    const key = (day: string) => {
-      if (cadence === 'monthly') return day.slice(0, 7);
-      const d = at(day); d.setUTCDate(d.getUTCDate() - monIdx(d)); return ymd(d);
-    };
-    const periods = new Set([...done].map(key));
-    const step = (k: string) => { const d = at(cadence === 'monthly' ? `${k}-01` : k); if (cadence === 'monthly') d.setUTCMonth(d.getUTCMonth() - 1); else d.setUTCDate(d.getUTCDate() - 7); return key(ymd(d)); };
-    const now = key(today);
-    for (let k = now, i = 0; i < 500 && k >= key(start); k = step(k), i++) {
-      if (periods.has(k)) streak++;
-      else if (k !== now) break;
-    }
-    return { streak, unit: cadence === 'monthly' ? 'month' : 'week', last };
-  }
-  return { streak: 0, unit: null, last };
+  const raw = fm?.cadence_days;
+  const days = (Array.isArray(raw) ? raw : raw == null ? [] : [raw]).filter((d) => DAY_WORDS[String(d).trim().toLowerCase().slice(0, 3)]);
+  if (cadence === 'daily') return 'day';
+  if (cadence === 'weekly' && !days.length) return 'week';
+  if (cadence === 'monthly') return 'month';
+  return cadence ? 'time' : null;
 }
 
 /** A streak in words: "12 days in a row", "5 weeks in a row", "8 in a row". */
@@ -419,7 +604,7 @@ export function typeChange(s: Schema, to: string, have: string[]): { add: { fiel
   if (!spec) throw new Error(`there is no type ${to}`);
   const skip = new Set(['type', 'position']);
   const add = spec.fields.filter((f) => !have.includes(f) && !skip.has(f)).map((f) => ({ field: f, empty: spec.links[f]?.many || f === 'tags' || f === 'aliases' ? [] : '' }));
-  const known = new Set([...spec.fields, ...s.common]);
+  const known = new Set([...spec.fields, ...s.common, ...(s.shared ?? [])]);
   const keep = have.filter((f) => !known.has(f) && !skip.has(f));
   return { add, keep };
 }
@@ -443,8 +628,8 @@ export function buildType(s: Schema, input: NewTypeInput): { id: string; spec: T
     folder, template: `${id}.md`, icon: input.icon || 'box', owner: 'you',
     required: [], fields: ['created', 'tags', ...extra, ...Object.keys(links)], values: {}, links,
     ask: extra,
-    // its stage's light (it marks the type as one you added, too: only those can be removed)
-    color: PLACES[(stageOfFolder(s, folder) ?? 'control') as Place] ?? PLACES.control,
+    // its stage's colour, as a palette key (the description marks it as one you added: only those can be removed)
+    color: stageOfFolder(s, folder) ?? 'control',
   };
   if (!parent) {
     const template = ['---', `type: ${id}`, ...extra.map((f) => `${f}: `), 'created: {{date}}', ...Object.keys(links).map((f) => `${f}: []`), 'tags: []', '---', ''].join('\n');
@@ -452,6 +637,8 @@ export function buildType(s: Schema, input: NewTypeInput): { id: string; spec: T
   }
   // a kind of another type: its fields and links first, then the new ones; the form asks the parent's plain fields too
   const kind = withParent(s, spec, input.kindOf ?? null);
+  // it wears its parent's colour (a kind of goal is purple like goals)
+  if (parent?.color) kind.color = parent.color;
   const meta = new Set(['created', 'tags', 'name', 'aliases']);
   kind.fields = [...new Set([...(parent?.fields ?? []), ...kind.fields])];
   kind.ask = [...new Set([...(parent?.fields ?? []).filter((f) => !meta.has(f) && !kind.links[f]), ...extra])];
@@ -473,10 +660,20 @@ export function templateFor(id: string, spec: TypeSpec): string {
 export const OBJECTS_BASE = '11 Databases/Objects.base';
 export const OBJECTS_BASE_BEFORE = ['05 Databases/Objects.base', '07 Databases/Objects.base', 'Objects.base'];
 
-/** The folder of the daily notes: what the member saved, unless that is the old default and the folder was renamed. */
-export function dailyFolderFor(saved: string, exists: (path: string) => boolean): string {
-  if (saved === '00 Daily Scratchpad' && !exists(saved) && exists('00 Daily Notes')) return '00 Daily Notes';
-  return saved;
+/** The folder of the daily notes. A folder the member typed in Objects' settings stays. Otherwise (empty, or one of the
+ *  folder's earlier names) it follows the vault through the ICOR kit: Obsidian's Daily notes setting, then the schema's
+ *  daily-note type, then an old default the member saved, then the names the folder had, the first that exists; with
+ *  none there, the setting's or the schema's. No folder name is written here: the kit holds them. */
+/** The daily notes folder of the schema Objects was built with. Read once (1.24.0): defaultSchema() hands out a fresh
+ *  deep copy of the whole schema, and this was asked on every keystroke and for every row of a list (the scale test:
+ *  180 ms of 440 ms of Objects' work while typing went into those copies). */
+let shippedHome: string | null = null;
+const shippedDailyHome = (): string => (shippedHome ??= folderIn(defaultSchema(), DAILY_TYPE) ?? '');
+export function dailyFolderFor(saved: string, exists: (path: string) => boolean, from: { core?: string | null; schema?: string | null } = {}): string {
+  const own = (saved ?? '').trim().replace(/\/+$/, '');
+  const home = shippedDailyHome();
+  if (own && !folderVariants(home).includes(own)) return own;
+  return dailyFolderIn({ core: from.core ?? null, schema: from.schema ?? null, also: own || null, exists });
 }
 /** The skills moved from _System/Skills into the AI's folder, 09 AI/Skills (2026-11-28): a saved old default follows
  *  once the vault has the new folder and no longer has the old one. A folder the member chose stays. */
@@ -536,15 +733,24 @@ export const baseTypes = (s: Schema) => creatableTypes(s).filter((t) => t !== 'j
 /** Objects.base: every object in one table, then a view per type. */
 export function objectsBase(s: Schema): string {
   // left out: the daily notes (raw writing) and the Output stage (the Planner's notes), read from the schema
-  const out = [s.types.scratchpad?.folder ?? '00 Daily Notes', ...(s.stages?.output?.folders ?? ['07 Planner'])];
+  const out = [folderIn(s as unknown as KitSchema, DAILY_TYPE) ?? shippedDailyHome(), ...(s.stages?.output?.folders ?? ['07 Planner'])].filter(Boolean);
   return [
-    '# Every object in one place: all of them, and one view per type. ICOR Objects adds a view for each',
-    '# type you add. The bases in the type folders (Projects.base, People.base…) show each type with all its fields.',
-    'filters:', '  and:', '    - file.ext == "md"', '    - file.hasProperty("type")', '    - not:',
+    '# Every object in one place: the hundred changed last first, then all of them, and one view per type. ICOR Objects',
+    '# adds a view for each type you add. The bases in the type folders (Projects.base, People.base…) show each type',
+    '# with all its fields.',
+    // 1.24.3: a folder's own page (README, type folder-readme) is no object, in any view
+    'filters:', '  and:', '    - file.ext == "md"', '    - file.hasProperty("type")', '    - note.type != "folder-readme"', '    - not:',
     '        - file.inFolder("_System")', ...out.map((f) => `        - file.inFolder(${q(f)})`),
     'properties:', '  file.name:', '    displayName: "Name"', '  note.type:', '    displayName: "Type"',
     '  note.created:', '    displayName: "Created"', '  note.tags:', '    displayName: "Tags"',
-    'views:', '  - type: table', '    name: "All objects"', '    filters:', '      and:',
+    '  file.mtime:', '    displayName: "Changed"',
+    // 1.24.0 (ICOR-83): the first view is a narrow one, the hundred objects changed last; "All objects" is the next.
+    // (At 20,000 notes it draws fewer rows but opens only a little faster: Bases reads every file whatever the limit.)
+    'views:', '  - type: table', '    name: "Recently changed"', '    filters:', '      and:',
+    ...['journal', 'capture'].map((t) => `        - note.type != ${q(t)}`),
+    '    order:', '      - file.name', '      - note.type', '      - file.mtime',
+    '    sort:', '      - property: file.mtime', '        direction: DESC', '    limit: 100',
+    '  - type: table', '    name: "All objects"', '    filters:', '      and:',
     ...['journal', 'capture'].map((t) => `        - note.type != ${q(t)}`),
     '    order:', '      - file.name', '      - note.type', '      - note.created',
     '    sort:', '      - property: note.type', '        direction: ASC', '      - property: file.name', '        direction: ASC', '',
@@ -628,7 +834,7 @@ export function placeFor(path: string, s: Pick<Schema, 'folders' | 'rooms' | 'fi
   const { assets } = strayRooms(s);
   if (!assets || parts.length !== 3 || parts[0] !== assets || name.startsWith('.')) return null;
   const kinds = fileKinds(s);
-  if (!(parts[1] in kinds)) return null;
+  if (!((parts[1] ?? '') in kinds)) return null;
   const kind = kindOf(name, s);
   return kind && kind !== parts[1] ? `${assets}/${kind}` : null;
 }
@@ -655,12 +861,18 @@ const TYPE_IS = /(?:^|[^\w.])(?:note\.)?type\s*==\s*["']([^"']+)["']/g;
 /** Which type each view of a base shows, by view name: the one type its filters ask for (note.type == "goal"), so a
  *  renamed view keeps its look; a view without such a filter goes by its name. Views of several types or none (All
  *  objects) have none. `views` is the parsed `views:` list of a .base file. */
-export function viewTypes(views: unknown, s: Schema): Record<string, string> {
+export function viewTypes(views: unknown, s: Schema, baseFilters?: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   if (!Array.isArray(views)) return out;
+  // a type a filter rules out (under `not`) is no type the view shows
+  const kept = (f: unknown): unknown => (Array.isArray(f) ? f.map(kept) : f && typeof f === 'object' ? Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'not').map(([k, v]) => [k, kept(v)])) : f);
+  const typesIn = (f: unknown) => new Set(filterTexts(kept(f)).flatMap((x) => [...x.matchAll(TYPE_IS)].map((m) => m[1] as string)).filter((t) => s.types[t]));
+  // the base's own filters hold for every view (1.15.0: the shipped bases filter by type once, for all their views)
+  const base = typesIn(baseFilters);
   for (const v of views as { name?: unknown; filters?: unknown }[]) {
     if (!v || typeof v.name !== 'string') continue;
-    const asked = new Set(filterTexts(v.filters).flatMap((f) => [...f.matchAll(TYPE_IS)].map((m) => m[1] as string)).filter((t) => s.types[t]));
+    const own = typesIn(v.filters);
+    const asked = own.size ? own : base;
     const t = asked.size === 1 ? [...asked][0] : asked.size ? null : typeOfViewName(v.name, s);
     if (t) out[v.name] = t;
   }
@@ -715,14 +927,14 @@ export function typeEditVerdict(was: string | null, now: string | null, s: Schem
 }
 
 /** The classes on <body> for the look: links coloured by type, and the raw `type` row hidden (the badge stands in). */
-export function lookClasses(o: { typedLinks: boolean; showTypeProperty: boolean }): Record<string, boolean> {
-  return { 'ico-typed-on': o.typedLinks, 'ico-hide-type': !o.showTypeProperty };
+export function lookClasses(o: { typedLinks: boolean; showTypeProperty: boolean; hideDailyProperties?: boolean }): Record<string, boolean> {
+  return { 'ico-typed-on': o.typedLinks, 'ico-hide-type': !o.showTypeProperty, 'ico-hide-daily-props': o.hideDailyProperties !== false };
 }
 
 /* ─── editing a type: its name, icon, colour, folder and properties ────────────────────────────────────────────── */
 
-/** The colours a type can take: INKLINE's place lights, none of them the orange marker, which stays for the one thing a
- *  view points at. */
+/** The colours a type can take without a schema: INKLINE's place lights, none of them the orange marker, which stays for
+ *  the one thing a view points at (typeSwatches adds the schema's palette). */
 export const TYPE_PALETTE: string[] = Object.values(PLACES);
 
 /** What a property is: free text, one of a closed set, a link to one note of a type, or links to several. */
@@ -749,7 +961,7 @@ export interface TypeEdit { label: string; icon: string; color: string | null; f
 export function editType(spec: TypeSpec, e: TypeEdit): { spec: TypeSpec; renamed: [string, string][]; removed: string[]; added: string[] } {
   const label = e.label.trim();
   if (!label) throw new Error('give the type a name');
-  if (e.color !== null && !/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(e.color)) throw new Error(`${e.color} is not a colour`);
+  if (e.color !== null && !/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(e.color) && !/^[a-z][a-z0-9_-]*$/.test(e.color)) throw new Error(`${e.color} is not a colour`);
   const props = e.props.map((p) => ({ ...p, field: fieldIdOf(p.field) })).filter((p) => p.field && p.field !== 'type' && !OWN_FIELDS.has(p.field));
   const seen = new Set<string>();
   for (const p of props) { if (seen.has(p.field)) throw new Error(`${p.field.replace(/_/g, ' ')} is there twice`); seen.add(p.field); }
@@ -854,6 +1066,91 @@ export function pickerFor(s: Schema, type: string | null, field: string, current
   return null;
 }
 
+/* ─── a base's values in words (1.15.0, ICOR-69: "Bases in the INKLINERL look") ─────────────────────────────────── */
+
+/** Words for options the schema gives no label (5 Dec 2026: a goal is Open or Achieved, a habit Active, Paused or
+ *  Stopped). The schema's own `labels` always win. */
+const OPTION_WORDS: Record<string, string> = { 'not-achieved': 'Open', achieved: 'Achieved', abandoned: 'Stopped' };
+
+/** How an option reads: the schema's label for it (its type's, else the type it extends), else Objects' word, else the value
+ *  as words ("service-provider" → "Service provider"). "" for no value. */
+export function optionLabel(s: Schema, type: string | null, field: string, value: string): string {
+  const v = value.trim();
+  if (!v) return '';
+  const own = type ? inLine(s, type, (x) => { const l = x.labels?.[field]?.[v]; return typeof l === 'string' && l.trim() ? l.trim() : undefined; }) : null;
+  if (own) return own.value;
+  if (OPTION_WORDS[v]) return OPTION_WORDS[v];
+  const w = v.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+
+/** The work states INKLINERL draws by shape (the kit's WorkState). */
+export type BaseWorkState = 'captured' | 'open' | 'started' | 'paused' | 'done' | 'dropped';
+const STATE_OF: Record<string, BaseWorkState> = {
+  inbox: 'captured', captured: 'captured', new: 'captured',
+  draft: 'open', open: 'open', todo: 'open', planned: 'open', 'not-started': 'open', 'not-achieved': 'open', idea: 'open', someday: 'open',
+  active: 'started', started: 'started', doing: 'started', 'in-progress': 'started', ongoing: 'started',
+  paused: 'paused', waiting: 'paused', 'on-hold': 'paused', blocked: 'paused',
+  done: 'done', achieved: 'done', finished: 'done', complete: 'done', completed: 'done',
+  dropped: 'dropped', abandoned: 'dropped', cancelled: 'dropped', canceled: 'dropped', stopped: 'dropped',
+};
+
+/** The shape a status value is drawn with, or null: only a `status` field that is a list of options in the schema, and only
+ *  a value of that list. Done is the one state with a colour (green); the rest are greys. */
+export function workStateOf(s: Schema, type: string | null, field: string, value: string): BaseWorkState | null {
+  if (field !== 'status' || !type) return null;
+  const list = inLine(s, type, (x) => x.values[field]);
+  const v = value.trim();
+  if (!list || !list.value.includes(v)) return null;
+  return STATE_OF[v.toLowerCase()] ?? null;
+}
+
+/** A file name without the type it carries only to stay unique ("Company (Key Element)" → "Company"): only a type's own
+ *  label in brackets at the end goes, so "QuoteForge 2 (AI pricing)" stays whole. */
+export function bareName(name: string, s: Schema): string {
+  const m = /^(.*\S)\s*\(([^()]+)\)$/.exec(name.trim());
+  if (!m) return name;
+  const said = (m[2] as string).trim().toLowerCase();
+  const isType = Object.entries(s.types).some(([id, spec]) => [id, spec.label].some((x) => typeof x === 'string' && x.toLowerCase() === said));
+  return isType ? (m[1] as string) : name;
+}
+
+/** The name a person reads for an object in a base or a chip: its `name` or `title` property when it has one, else its file
+ *  name without a type suffix. */
+export function objectName(fm: Record<string, unknown> | null | undefined, basename: string, s: Schema): string {
+  for (const k of ['name', 'title']) {
+    const v = fm?.[k];
+    if (typeof v === 'string' && v.trim()) return v.trim();
+  }
+  return bareName(basename, s);
+}
+
+/** A base's result count in the words of its type ("13 results" → "13 goals", "1 result" → "1 person"): only the number
+ *  Obsidian counted, nothing more. Null when there is no number or no single type (Obsidian's words stay). */
+export function countWords(text: string, type: string | null, s: Schema): string | null {
+  const spec = type ? s.types[type] : undefined;
+  const m = /(\d[\d.,\u00a0\u202f\s]*)/.exec(text);
+  // one number only: "20 of 130" is Obsidian's sentence, not a count to reword
+  if (!spec || !type || !m || /\d/.test(text.slice((m.index ?? 0) + (m[1] as string).length))) return null;
+  const shown = (m[1] as string).trim();
+  const n = Number(shown.replace(/[^\d]/g, ''));
+  if (!Number.isFinite(n)) return null;
+  return `${shown} ${n === 1 ? noun(type, spec.label) : nounPlural(type, spec.label)}`;
+}
+
+/** Each view's group field by its name ("By status" → "status"), from a base's `views`; a formula or file property is kept
+ *  with its prefix, a note property without. */
+export function viewGroups(views: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!Array.isArray(views)) return out;
+  for (const v of views as { name?: unknown; groupBy?: unknown }[]) {
+    const g = v?.groupBy as { property?: unknown } | undefined;
+    if (!v || typeof v.name !== 'string' || typeof g?.property !== 'string' || !g.property.trim()) continue;
+    out[v.name] = g.property.trim().replace(/^note\./, '');
+  }
+  return out;
+}
+
 /** The fields of a type that get a picker, in the type's order (its fields, then lists and links it has besides). */
 export function pickerFields(s: Schema, type: string): string[] {
   const spec = s.types[type];
@@ -870,10 +1167,29 @@ export function currentValues(v: unknown): string[] {
 }
 
 /** For matching what someone types: any case, accents away, ß as ss. */
-const fold = (t: string) => t.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').toLowerCase().trim();
+// (small letters first, then ß as ss: a capital ẞ becomes ß, then ss too)
+const fold = (t: string) => t.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/ß/g, 'ss').trim();
+/** A name folded for matching (any case, accents away, ß as ss, ends trimmed): what the vault index keeps per note. */
+export const foldName = fold;
 
-/** Starts-with first, then contains; the list's own order inside each. */
-function filtered<T>(items: T[], text: (x: T) => string, query: string): T[] {
+/** Obsidian's fuzzy search (prepareFuzzySearch), handed in so this file runs without Obsidian. */
+export type FuzzyPrepare = (query: string) => (text: string) => { score: number } | null;
+
+/** Objects' search, as Obsidian's own pickers search (1.6.4): Obsidian's fuzzy match, best score first (the list's own
+ *  order between equals), on words folded first (any case, accents away, ß as ss), so "cafe" finds "Café" on every
+ *  Obsidian Objects runs on, not only on 1.15.1, which folds accents itself. An empty query keeps every item. */
+export function fuzzyFilter<T>(items: T[], text: (x: T) => string, query: string, prepare: FuzzyPrepare): T[] {
+  const q = fold(query);
+  if (!q) return items;
+  const match = prepare(q);
+  return items.map((x, i) => ({ x, i, r: match(fold(text(x))) })).filter((e) => e.r)
+    .sort((a, b) => (b.r?.score ?? 0) - (a.r?.score ?? 0) || a.i - b.i).map((e) => e.x);
+}
+
+/** With Obsidian's fuzzy search when it is handed in (fuzzyFilter); else starts-with first, then contains, the list's
+ *  own order inside each (plain Node, the tests). */
+function filtered<T>(items: T[], text: (x: T) => string, query: string, prepare?: FuzzyPrepare): T[] {
+  if (prepare) return fuzzyFilter(items, text, query, prepare);
   const q = fold(query);
   if (!q) return items;
   const starts = items.filter((x) => fold(text(x)).startsWith(q));
@@ -882,18 +1198,19 @@ function filtered<T>(items: T[], text: (x: T) => string, query: string): T[] {
 
 /** One row of a picker: an option (marked when it is the value), a value outside the list (`off`, with the option it is
  *  a case away from), adding what was typed as an option, or creating a note of that name. */
-export interface PickRow { kind: 'option' | 'off' | 'add' | 'create'; value: string; on?: boolean; near?: string; hint?: string }
+/** `none`: "No goal", the empty value of a one-link field (INKLINERL 1.10.0); `create` with no value: "New goal…". */
+export interface PickRow { kind: 'option' | 'off' | 'add' | 'create' | 'none'; value: string; on?: boolean; near?: string; hint?: string }
 
 /** The rows of a closed list's picker. A value outside the list comes first, flagged and left as it is. */
-export function optionRows(options: string[], current: unknown, query: string): PickRow[] {
+export function optionRows(options: string[], current: unknown, query: string, prepare?: FuzzyPrepare): PickRow[] {
   const have = currentValues(current);
   const off: PickRow[] = have.filter((v) => !options.includes(v)).map((v) => {
     const near = options.find((o) => fold(o) === fold(v));
     return near ? { kind: 'off', value: v, near } : { kind: 'off', value: v };
   });
   const rows: PickRow[] = [
-    ...filtered(off, (r) => r.value, query),
-    ...filtered(options, (o) => o, query).map((o): PickRow => ({ kind: 'option', value: o, on: have.includes(o) })),
+    ...filtered(off, (r) => r.value, query, prepare),
+    ...filtered(options, (o) => o, query, prepare).map((o): PickRow => ({ kind: 'option', value: o, on: have.includes(o) })),
   ];
   const q = query.trim();
   if (q && ![...options, ...have].some((o) => fold(o) === fold(q))) rows.push({ kind: 'add', value: q });
@@ -918,6 +1235,19 @@ export function pillText(href: string, shown: string): string | null {
   return name ? name + rest : null;
 }
 
+/** What a link chip's tooltip says (1.6.6): a link written with its folder path, that path, always (the chip shows only
+ *  the name); any other chip, its whole name, and only when the chip cut it with "…"; null when there is nothing to add. */
+export function pillTip(href: string, shown: string, cut: boolean): string | null {
+  const h = href.trim(), name = shown.trim();
+  if (h && h !== name && pillText(h, h) === name) return h;
+  return cut && name ? name : null;
+}
+
+/** Whether a one-line box cut its text ("…"): its text is wider than the box, past rounding. */
+export function isCut(scrollWidth: number, clientWidth: number): boolean {
+  return scrollWidth - clientWidth > 1;
+}
+
 /** The icon a property's name shows for what it holds: the type it links to, or a list to pick from; null keeps
  *  Obsidian's own (text, date, number…). */
 export function fieldIcon(s: Schema, type: string | null, field: string): { kind: 'link'; to: string } | { kind: 'choice' } | null {
@@ -931,13 +1261,13 @@ export const CHOICE_ICON = 'list-checks';
 
 /** The rows of a link field's picker: the notes of the type (the linked ones marked), a linked note that is not of the
  *  type flagged first, and a new note of that name when it can be made on the spot. */
-export function linkRows(notes: { name: string; type?: string | null }[], current: unknown, query: string, canCreate: boolean): PickRow[] {
+export function linkRows(notes: { name: string; type?: string | null }[], current: unknown, query: string, canCreate: boolean, prepare?: FuzzyPrepare): PickRow[] {
   const have = (Array.isArray(current) ? (current as unknown[]) : [current]).map(linkName).filter((x): x is string => !!x);
   const names = new Set(notes.map((n) => n.name));
   const off = have.filter((h) => !names.has(h)).map((h): PickRow => ({ kind: 'off', value: h }));
   const rows: PickRow[] = [
-    ...filtered(off, (r) => r.value, query),
-    ...filtered(notes, (n) => n.name, query).map((n): PickRow => (n.type ? { kind: 'option', value: n.name, on: have.includes(n.name), hint: n.type } : { kind: 'option', value: n.name, on: have.includes(n.name) })),
+    ...filtered(off, (r) => r.value, query, prepare),
+    ...filtered(notes, (n) => n.name, query, prepare).map((n): PickRow => (n.type ? { kind: 'option', value: n.name, on: have.includes(n.name), hint: n.type } : { kind: 'option', value: n.name, on: have.includes(n.name) })),
   ];
   const q = query.trim();
   if (canCreate && q && !notes.some((n) => fold(n.name) === fold(q))) rows.push({ kind: 'create', value: q });
@@ -976,7 +1306,7 @@ export function addOption(s: Schema, type: string, field: string, value: string)
   return { type: owner, spec: withOption(spec, field, value) };
 }
 
-/* ─── dated objects: a readable title and the date as a badge (0.11.0, Tom 2026-11-28) ──────────────────────
+/* ─── dated objects: a readable title and the date as a badge (0.11.0, 2026-11-28) ──────────────────────
  * A note named YYYY-MM-DD_<slug> (a journal entry, schema path YYYY/MM/YYYY-MM-DD_<slug>.md) shows its title as
  * words, "Lunch with Anna's team", and its date as a badge beside its type, instead of the raw file name
  * "2026-11-28_lunch-with-annas-team". The file keeps its name: only what Obsidian draws changes. */
@@ -1016,21 +1346,66 @@ const FUNCTION_WORDS = new Set(['the', 'a', 'an', 'and', 'or', 'but', 'to', 'of'
 export function readableTitle(slug: string, corpus: string, names: string[]): string {
   const nameWords = new Map<string, string>();
   for (const n of names) for (const w of n.split(/[\s-]+/)) if (/^\p{Lu}/u.test(w)) nameWords.set(w.toLowerCase(), w);
-  const words = slug.replace(/[-_]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const words = rejoinContractions(slug.replace(/[-_]+/g, ' ').trim().split(/\s+/).filter(Boolean), corpus);
   return words.map((w, i) => {
     let out = w;
     const low = w.toLowerCase();
+    const own = low.match(new RegExp(`^(.+)([${APOSTROPHES}])s$`, 'u'));
     if (nameWords.has(low)) out = nameWords.get(low) as string;
+    else if (own && nameWords.has(own[1] as string)) out = `${nameWords.get(own[1] as string)}${own[2]}s`;
     else if (low.endsWith('s') && nameWords.has(low.slice(0, -1))) out = `${nameWords.get(low.slice(0, -1))}'s`;
     else {
-      const esc = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const seen = [...corpus.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, 'giu'))]
-        .filter((m) => !(FUNCTION_WORDS.has(low) && /(^|[.!?:]\s*|\n\s*)$/.test(corpus.slice(Math.max(0, (m.index ?? 0) - 4), m.index ?? 0))))
-        .map((m) => m[0]);
-      if (seen.length && seen.every((x) => x !== x.toLowerCase())) out = seen[0] as string;
+      const capitals = (word: string, lowWord: string) => {
+        const esc = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const seen = [...corpus.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, 'giu'))]
+          .filter((m) => !(FUNCTION_WORDS.has(lowWord) && /(^|[.!?:]\s*|\n\s*)$/.test(corpus.slice(Math.max(0, (m.index ?? 0) - 4), m.index ?? 0))))
+          .map((m) => m[0]);
+        return seen.length && seen.every((x) => x !== x.toLowerCase()) ? (seen[0] as string) : null;
+      };
+      // "sam's": as the note writes it, else its name as the note writes that ("Sam turns six" → "Sam's")
+      const base = own ? capitals(w.slice(0, (own[1] as string).length), own[1] as string) : null;
+      out = capitals(w, low) ?? (base && own ? `${base}${own[2]}s` : w);
     }
     return i === 0 ? out.charAt(0).toUpperCase() + out.slice(1) : out;
   }).join(' ');
+}
+
+/* ICOR Journal 1.4.3's title restore (R3-29, ported for R3-31): a slug has no apostrophes (GL-1003: lower case letters,
+   digits and hyphens), so "Ella's" is "ella-s"; the title puts the apostrophe back. Keep in step with ICOR Journal's
+   src/text.ts. */
+/** The apostrophes a member types: straight, curly (right and left) and the modifier letter. */
+const APOSTROPHES = "'\u2019\u2018\u02bc";
+
+/** The ends of contractions a slug splits off ("ella-s", "don-t", "we-re", "i-ll", "i-ve", "she-d", "i-m"), with
+ *  the words each may follow (null: any word of letters, for a possessive). So "vitamin d" or "plan b" stay as they are. */
+const PRONOUNS = ['i', 'you', 'we', 'they', 'he', 'she', 'it', 'who', 'that', 'there', 'what'];
+const CONTRACTION_ENDS = new Map<string, Set<string> | null>([
+  ['s', null],
+  ['t', new Set(['don', 'doesn', 'didn', 'can', 'won', 'isn', 'aren', 'wasn', 'weren', 'haven', 'hasn', 'hadn', 'couldn', 'wouldn', 'shouldn', 'mustn', 'ain'])],
+  ['re', new Set(PRONOUNS)], ['ll', new Set(PRONOUNS)], ['ve', new Set(PRONOUNS)], ['d', new Set(PRONOUNS)], ['m', new Set(['i'])],
+]);
+
+/** Joins a contraction a slug split ("ella s" → "ella's", "don t" → "don't"), with the apostrophe the note's own
+ *  words use for it (’ or '), else the straight one. Only after a word of letters, so "plan b" or "5 m" stay. */
+function rejoinContractions(words: string[], corpus: string): string[] {
+  const out: string[] = [];
+  for (const w of words) {
+    const prev = out[out.length - 1];
+    const after = CONTRACTION_ENDS.get(w.toLowerCase());
+    if (prev && after !== undefined && /^\p{L}+$/u.test(prev) && (after === null || after.has(prev.toLowerCase()))) {
+      const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const typed = corpus.match(new RegExp(`(?<![\\p{L}\\p{N}])${esc(prev)}([${APOSTROPHES}])${esc(w)}(?![\\p{L}\\p{N}])`, 'iu'));
+      out[out.length - 1] = `${prev}${typed?.[1] ?? "'"}${w}`;
+    } else out.push(w);
+  }
+  return out;
+}
+
+/** A dated note's title as words from its file name ("2026-12-02_coffee-with-alex-rivera" → "Coffee with Alex Rivera"),
+ *  names taking the capitals its links give them; null for a name with no date in front. */
+export function datedTitle(basename: string, fm: Record<string, unknown> | null | undefined): string | null {
+  const d = datedName(basename);
+  return d ? readableTitle(d.slug, '', linkedNames(fm)) : null;
 }
 
 /** The day a dated note is about: its `date` property when that is a day, else the day in its name. */
@@ -1079,7 +1454,7 @@ export function taskTitle(fm: Record<string, unknown> | null | undefined, basena
 }
 
 /** The badges of a task note (`type: planner-item`), each one a way on: the task in its app, its due and planned day
- *  on the Planner, its priority, the note it is for and the task it is part of. `fmtDay` says a day ("Fri, 4 Dec 2026"). */
+ *  on the Planner, its priority, the note it is for and the task it is part of. `fmtDay` says a day ("Fri 4 Dec"). */
 export function taskBadges(fm: Record<string, unknown> | null | undefined, fmtDay: (day: string) => string): LinkBadge[] {
   const f = fm ?? {};
   const source = typeof f.source === 'string' ? f.source : '';
@@ -1124,4 +1499,414 @@ export function journalBadges(label: string, icon: string, day: string, dayLabel
     { icon, label, aria: `${label}. Open the Journal`, tone: 'type', action: { kind: 'journal', day: null } },
     { icon: 'calendar', label: dayLabel, aria: `${dayLabel}. Show the day in the Journal`, tone: 'quiet', action: { kind: 'journal', day } },
   ];
+}
+
+/* ─── a line carried on: what it already links, the journal's four, the day's own notes (3.0 qualification) ─── */
+
+/** The "→ [[what it became]]" marks at the end of a line that was carried on, one per time. */
+const CARRIED_ON = /(?:\s*→\s*\[\[[^\]]+\]\])+\s*$/;
+
+/** The words of a line without the marks it got when it was carried on. */
+export const withoutCarried = (line: string) => line.replace(CARRIED_ON, '');
+
+/** The notes a line links to, in order, once each: "[[People/Alex Rivera|Alex]]" gives "People/Alex Rivera". What the
+ *  line already became (its "→ [[…]]" marks) is not something it is about. */
+export function lineLinks(line: string): string[] {
+  const out: string[] = [];
+  for (const m of withoutCarried(line).matchAll(/!?\[\[([^\]|#^]+)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]/g)) {
+    if (m[0].startsWith('!')) continue;   // an embedded picture is not a link to an object
+    const t = (m[1] ?? '').trim();
+    if (t && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
+
+/** What a new object of `type` should link to, from the notes a line links (each with its type): every link field of
+ *  the type takes the notes of the kind it points to; a field for one keeps the first. */
+export function prefillLinks(s: Schema, type: string, found: { name: string; type: string | null }[]): Record<string, string[]> {
+  const spec = s.types[type];
+  const out: Record<string, string[]> = {};
+  if (!spec) return out;
+  for (const [field, link] of Object.entries(spec.links)) {
+    const names = found.filter((f) => f.type && isA(s, f.type, link.to)).map((f) => f.name);
+    if (names.length) out[field] = link.many ? [...new Set(names)] : names.slice(0, 1);
+  }
+  return out;
+}
+
+/** The type a new journal entry starts with, as ICOR Journal 1.14.4 starts its own (entryKind): Interaction when a person
+ *  is linked, else Note (1.22.1, 6 Dec 2026: an entry is a Note until you choose; it was Thought). */
+export const defaultJournalType = (links: Record<string, string[]>) => (links.linked_people?.length ? 'interaction' : 'note');
+
+/** The type a note gets when it becomes a journal entry through "Choose its type later" (applyType, 1.22.2): the same
+ *  rule as a new entry's, from the notes it already links (each with its type): Interaction when one is a person (or a
+ *  kind of person), else Note. It always wrote Note. */
+export const journalTypeFromLinks = (s: Schema, found: { name: string; type: string | null }[]) => defaultJournalType(prefillLinks(s, 'journal', found));
+
+/** The note a link value names, as written: `[[Ann Lee|Ann]]`, `"[[People/Ann Lee.md#x]]"` → `People/Ann Lee` (no
+ *  brackets, alias, heading, block or `.md`). */
+export const linkNote = (v: unknown): string => String(v).trim().replace(/^\[\[|\]\]$/g, '').split(/[|#^]/)[0]!.replace(/\.md$/i, '').trim();
+
+/** A list of links with `add` put in, only adding (1.22.3, as People from what you write): a link whose note is already
+ *  there is not added twice; nothing is removed or reordered. `same` says which note a link is (applyTypeTo gives the
+ *  resolved file, so a path-form link and an alias of the same note count as one); without it, the written name. A
+ *  single value becomes the list's first item; an empty one an empty list. */
+export function addLinksTo(current: unknown, add: string[], same: (link: string) => string = (l) => linkNote(l).toLowerCase()): unknown[] {
+  const list: unknown[] = Array.isArray(current) ? (current as unknown[]).slice() : current == null || current === '' ? [] : [current];
+  const have = new Set(list.map((v) => same(String(v))));
+  for (const l of add) { const k = same(l); if (k && !have.has(k)) { have.add(k); list.push(l); } }
+  return list;
+}
+
+/** A path not taken: `p` itself, else `<stem>-2.<ext>`, `-3`… (1.22.3: a second journal entry the same day with the same
+ *  slug gets `…_untitled-2.md`). */
+export function freePath(p: string, taken: (path: string) => boolean): string {
+  if (!taken(p)) return p;
+  const dot = p.lastIndexOf('.'), stem = dot > p.lastIndexOf('/') ? p.slice(0, dot) : p, ext = dot > p.lastIndexOf('/') ? p.slice(dot) : '';
+  for (let n = 2; ; n++) if (!taken(`${stem}-${n}${ext}`)) return `${stem}-${n}${ext}`;
+}
+
+/** The words a dated entry's slug comes from when a note becomes one: its title, else its first line of words (no
+ *  properties, heading marks, list marks or link brackets), else "untitled". */
+export function journalSlugTitle(basename: string, titled: boolean, text: string): string {
+  if (titled) return basename;
+  const body = text.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
+  let fence: string | null = null;
+  for (const raw of body.split(/\r?\n/)) {
+    // a code block is no words (1.22.3 review): its lines, fences included, are skipped
+    const f = /^\s*(`{3,}|~{3,})/.exec(raw)?.[1];
+    if (fence) { if (f && f[0] === fence[0] && f.length >= fence.length) fence = null; continue; }
+    if (f) { fence = f; continue; }
+    const line = raw.replace(/^\s*(?:>\s*)+/, '').replace(/^\[![^\]]*\][+-]?\s*/, '')
+      .replace(/^\s*(?:#+\s+|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)/, '').replace(/!\[\[[^\]]*\]\]/g, '')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/<?\b[a-z][a-z0-9+.-]*:\/\/[^\s>]+>?/gi, '')
+      .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/`[^`]*`/g, '').trim();
+    if (slugify(line)) return line;
+  }
+  return 'untitled';
+}
+
+/** The command id of "New note (choose its type later)" (1.22.2). It was `new-note`, which the per-type "New note" (type
+ *  note) registers too: Obsidian keeps the last one, so that id made a typed note in 04 Notes. The per-type ids stay as
+ *  they are (hotkeys people set on them keep working). */
+export const UNTYPED_NOTE_COMMAND = 'new-untyped-note';
+/** Objects' own command ids that start with `new-`: a type's "New <type>" never takes one of them (a type named
+ *  "untyped-note", "object" or "type" gets no New command rather than replacing Objects' own). */
+export const OWN_NEW_COMMANDS: ReadonlySet<string> = new Set(['new-object', 'new-type', UNTYPED_NOTE_COMMAND]);
+/** Objects' own command ids that start with `line-to-`: a type's "Make this line a <type>" never takes one of them. */
+export const OWN_LINE_COMMANDS: ReadonlySet<string> = new Set(['line-to-object', 'line-to-task']);
+/** The id of a type's "New <type>" command, or null when that id is one of Objects' own. */
+export const newTypeCommandId = (type: string): string | null => (OWN_NEW_COMMANDS.has(`new-${type}`) ? null : `new-${type}`);
+
+/** A note's file from its type's `path` in the schema ("YYYY/MM/YYYY-MM-DD_<slug>.md" for a journal entry), inside its
+ *  folder: the day's parts, the title as a slug or as a name. Null for a type without one (its file is "<title>.md"). */
+export function pathFromPattern(pattern: string | undefined, day: string, title: string): string | null {
+  if (!pattern || !/YYYY|<slug>|<Title>|<Name>/i.test(pattern)) return null;
+  const [y = '', m = '', d = ''] = day.split('-');
+  const name = safeName(title);
+  return pattern.replace(/YYYY-MM-DD/g, day).replace(/YYYY/g, y).replace(/MM/g, m).replace(/DD/g, d)
+    .replace(/<slug>/g, slugify(title) || 'entry').replace(/<(Title|Name|title|name)>/g, name);
+}
+
+/** The day a note was made: its `created` property when that is a day, else the file's creation time. */
+export function createdDay(created: unknown, ctime: number): string {
+  if (typeof created === 'string' && /^\d{4}-\d{2}-\d{2}/.test(created.trim())) return created.trim().slice(0, 10);
+  if (created instanceof Date && !isNaN(created.getTime())) return dayKey(created);
+  return dayKey(new Date(ctime));
+}
+
+/** A folder's own page (README, a folder-readme note) is not something a day made. */
+export const isFolderPage = (basename: string, type: string | null | undefined) => /^readme$/i.test(basename.trim()) || type === 'folder-readme';
+
+/** Whether a path is in the daily notes folder (where a note's Properties box stays hidden). */
+export const inDailyFolder = (path: string, folder: string) => {
+  const f = folder.replace(/^\/+|\/+$/g, '');
+  return !!f && path.startsWith(`${f}/`);
+};
+
+/** A link field as a person reads it: the schema's own label when it has one, else the field in words. */
+export const linkLabel = (field: string, link?: { label?: string } | null) => link?.label?.trim() || fieldLabel(field);
+
+/** Whether the vault needs a Connections panel placed: only when it has none (never a second copy). */
+export const needsConnectionsPanel = (open: number) => open === 0;
+
+/** A journal entry's title in words: what it is about as it was typed when the file name still says so, else the words
+ *  of its file name, with the capitals the line and its links give them. */
+export function entryTitle(basename: string, typed: string, words: string | null, names: string[]): string {
+  const d = datedName(basename);
+  if (!d) return basename;
+  if (typed.trim() && slugify(typed) === d.slug) return typed.trim();
+  return readableTitle(d.slug, `${typed}\n${words ?? ''}`, names.map((n) => n.split('/').pop() ?? n));
+}
+
+/** Where a dropdown under a field goes (run 3, #3): below it, unless it would cover the dialog's foot (its keys and
+ *  buttons) or run out of the window; then above it when it fits there; else on the side with more room, cut to fit
+ *  (`max`, a list that scrolls). `foot`: the top of the dialog's foot, null outside a dialog. All in window pixels. */
+export function dropPlace(o: { top: number; bottom: number; height: number; foot: number | null; viewH: number; gap?: number; pad?: number }): { side: 'below' | 'above'; max: number | null } {
+  const gap = o.gap ?? 4, pad = o.pad ?? 8;
+  const floor = Math.min(o.foot === null ? Infinity : o.foot - gap, o.viewH - pad);
+  if (o.bottom + gap + o.height <= floor) return { side: 'below', max: null };
+  const above = o.top - gap - pad;
+  if (o.height <= above) return { side: 'above', max: null };
+  const below = floor - o.bottom - gap;
+  return below >= above ? { side: 'below', max: Math.max(0, below) } : { side: 'above', max: Math.max(0, above) };
+}
+
+/** One key cap per chord (run 3, #12): ['⌘', '↵'] is one cap, "⌘↵"; ['↑', '↓'] is "↑↓", as the @ menu draws it. */
+export const chordText = (keys: string[]) => keys.join('');
+
+/** The key footer every picker of Objects shows (run 3, #11), as the @ menu: ↑↓ choose · ↵ what Enter does · esc close. */
+export const pickerKeys = (enter = 'pick', esc = 'close') => [
+  { command: '↑↓', purpose: 'choose' },
+  { command: '↵', purpose: enter },
+  { command: 'esc', purpose: esc },
+];
+
+/** The names a link field links already (R3-21): `[[Family]]`, `"[[03 My Life/Key Elements/Family|Family]]"` → Family. */
+export function linkedInField(cur: unknown): Set<string> {
+  return new Set(currentValues(cur).map((v) => (linkName(v) ?? v).toLowerCase()));
+}
+
+/** What the Add a link picker asks (R3-21): "Link a Key Element", and the field's own name when it says more than the
+ *  type ("Link a person (Mentor)"); never "Find a Key Element for Key Elements". */
+export function linkPrompt(type: string, typeLabel: string, fieldLabel: string): string {
+  const f = fieldLabel.trim().toLowerCase();
+  const same = !f || f === noun(type, typeLabel).toLowerCase() || f === nounPlural(type, typeLabel).toLowerCase() || f === typeLabel.toLowerCase();
+  return `Link ${aNoun(type, typeLabel)}${same ? '' : ` (${fieldLabel.trim()})`}`;
+}
+
+/** A line command's name (R3-19): one verb for every one, "Make this line a goal", as "Make this line a task" and
+ *  "Make this line an object". */
+export const lineCommandName = (what: string) => `Make this line ${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what}`;
+
+/** A dropdown stays under its field in a dialog (run 3 round 2, N3): how much room the dialog's body must gain above its
+ *  foot so a list of `height` fits between the field's `bottom` and the foot's top. 0: it fits already. */
+export const roomNeeded = (bottom: number, height: number, foot: number, gap = 5) => Math.max(0, Math.ceil(bottom + gap + height - (foot - gap)));
+
+/** When the dialog cannot grow (it is as tall as the window lets it be), how far its body scrolls up to make that room:
+ *  never so far that the field's own label leaves the top of the dialog (`labelTop` and `viewTop` in window pixels). */
+export const scrollFor = (overlap: number, labelTop: number, viewTop: number, pad = 8) => Math.max(0, Math.min(overlap, Math.floor(labelTop - viewTop - pad)));
+
+/** The start of a highlight's quote, on one line: whole words up to `max` characters, then "…" (R3-31, as ICOR Focus). */
+export function quoteStart(text: string, max = 60): string {
+  const t = String(text ?? '').replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max + 1);
+  const at = cut.lastIndexOf(' ');
+  return `${(at > max * 0.5 ? cut.slice(0, at) : t.slice(0, max)).replace(/[\s,.;:–-]+$/, '')}…`;
+}
+
+/** A PDF highlight's name (R3-31): the start of its quote, else "Area on p. 1 of Why your notes need a home" for an area
+ *  highlight, never its file name ("2026-12-02-164813-p1-ymu9") unless it has nothing else. */
+export function highlightName(fm: Record<string, unknown> | null | undefined, basename: string): string {
+  const quote = fm?.quote;
+  if (typeof quote === 'string' && quote.trim()) return quoteStart(quote);
+  // the document's note, else the PDF itself, without its extension
+  const doc = linkName(fm?.document) ?? linkName(fm?.source_file)?.replace(/\.[a-z0-9]{2,5}$/i, '') ?? null;
+  const n = Number(fm?.page);
+  const page = Number.isFinite(n) && n > 0 ? n : null;
+  if (doc && page) return `Area on p. ${page} of ${doc}`;
+  if (doc) return `Area of ${doc}`;
+  if (page) return `Area on p. ${page}`;
+  return basename;
+}
+
+/** A type's label as people read it (R3-31, as ICOR Focus): its short words in capitals, "Pdf highlight" → "PDF highlight". */
+const ACRONYMS: Record<string, string> = { pdf: 'PDF', ai: 'AI', icor: 'ICOR', url: 'URL', sqlite: 'SQLite' };
+export const shownLabel = (label: string) => label.replace(/\b[A-Za-z]+\b/g, (w) => ACRONYMS[w.toLowerCase()] ?? w);
+
+/* ─── INKLINERL (1.10.0): the properties column, grouped lists, the New object picker ─────────────────────────── */
+
+/** An empty link field as the quiet verb that fills it (INKLINERL: an empty value is an invitation, never an error):
+ *  one value "Set goal", several "Add Key Element". `to` is the type the field links to, `label` its label. */
+export function emptyVerb(to: string, label: string, many: boolean): string {
+  return `${many ? 'Add' : 'Set'} ${noun(to, label)}`;
+}
+
+/** A row under a group head drops the word its head already says (INKLINERL: "Scout conversation" under Conversation
+ *  reads "Scout"), so its date fits. The name stays whole when that would leave nothing, or only a dash. */
+export function dropHeadWord(name: string, head: string): string {
+  const h = head.trim();
+  if (!h) return name;
+  const esc = h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const out = name.replace(new RegExp(`^${esc}\\s*[·:–-]?\\s+|\\s+[·:–-]?\\s*${esc}$`, 'i'), '').trim();
+  return out && /[\p{L}\p{N}]/u.test(out) ? out : name;
+}
+
+/** The New object picker's groups, in order (INKLINERL, 4 Dec 2026: Journal entry first): what you capture (the
+ *  input stage: a journal entry, handwriting), your My Life map, your knowledge, the people you know, then any other
+ *  type. A type that `extends` another goes where its parent goes. Empty groups are left out. */
+export function typeGroups(s: Schema, types: string[]): { name: string; types: string[] }[] {
+  const root = (t: string): string => {
+    let cur = t;
+    for (let i = 0; i < 8; i++) { const up = (s.types[cur] as { extends?: string } | undefined)?.extends; if (!up || !s.types[up]) break; cur = up; }
+    return cur;
+  };
+  const groupOf = (t: string): string => {
+    const r = root(t), spec = s.types[r] as { color?: string } | undefined;
+    if (t === 'journal' || r === 'journal' || spec?.color === 'input') return 'Captures';
+    if (s.my_life.includes(r)) return 'My Life';
+    if (r === 'person' || r === 'company') return 'People';
+    if (['note', 'document', 'source', 'video', 'meeting', 'artifact'].includes(r) || spec?.color === 'control') return 'Knowledge';
+    return 'More';
+  };
+  const order = ['Captures', 'My Life', 'Knowledge', 'People', 'More'];
+  const out = order.map((name) => ({ name, types: types.filter((t) => groupOf(t) === name) }));
+  // journal first inside Captures
+  const cap = out[0]!;
+  cap.types.sort((a, b) => (a === 'journal' ? -1 : b === 'journal' ? 1 : 0));
+  return out.filter((g) => g.types.length);
+}
+
+/** A property's value with nothing in it: no value, an empty text, an empty list (1.17.0, ICOR-75). */
+export const isEmptyValue = (v: unknown): boolean => v === null || v === undefined || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && v.every((x) => x === null || x === undefined || (typeof x === 'string' && !x.trim())));
+
+/* ─── fields a type no longer has (1.22.0) ─────────────────────────────────────────────────────────────────────────── */
+
+/** Keys that are never a leftover field: Obsidian's own and the plugin's. */
+const NOT_LEFTOVER = new Set(['type', 'tags', 'created', 'aliases', 'alias', 'cssclasses', 'cssclass', 'publish', 'position', 'from']);
+
+/** The fields a note has filled that its type does not have (any more): a journal entry's `format`, gone from the schema in
+ *  ICOR for Life 3.0 (6 Dec 2026). Shown where the note's fields are, after the type's own, so nothing the person
+ *  wrote disappears from view; an empty one is left out (it is no field to fill), and never offered in "+ N empty
+ *  fields". Only for the types a person makes (`owner: you`); a value that is not words, a number or a list of words is
+ *  left to Obsidian's Properties. Pure. */
+export function leftoverFields(s: Schema, type: string, fm: Record<string, unknown>): string[] {
+  const spec = s.types[type];
+  if (!spec || spec.owner !== 'you') return [];
+  const known = new Set<string>([...(s.common ?? []), ...(s.shared ?? [])]);
+  for (let t: string | undefined = type, depth = 0; t && depth < 10; depth++) {
+    const x: TypeSpec | undefined = s.types[t];
+    if (!x) break;
+    for (const f of x.fields) known.add(f);
+    for (const f of Object.keys(x.links ?? {})) known.add(f);
+    t = x.extends;
+  }
+  const filled = (v: unknown): boolean => (typeof v === 'string' ? !!v.trim() : typeof v === 'number' ? true : Array.isArray(v) ? v.some((x) => typeof x === 'string' && !!x.trim()) && v.every((x) => typeof x === 'string' || x === null) : false);
+  return Object.keys(fm).filter((k) => !known.has(k) && !NOT_LEFTOVER.has(k) && !k.startsWith('_') && filled(fm[k]));
+}
+
+/** The Inbox: the schema's folder for what is not sorted yet (its first numbered folder named Inbox), else the built-in
+ *  schema's. Pure. */
+export function inboxFolder(s: Pick<Schema, 'folders' | 'rooms'>): string {
+  const pick = (keys: string[]) => keys.find((k) => /^\d+\s/.test(k) && /inbox/i.test(k));
+  const own = pick(Object.keys(s.folders ?? s.rooms ?? {}));
+  const built = defaultSchema() as unknown as Pick<Schema, 'folders'>;
+  return own ?? pick(Object.keys(built.folders ?? {})) ?? 'Inbox';
+}
+
+/** Whether a note's type is still to be chosen: it has a `type` property with no value (a New note, 1.22.0), unlike a
+ *  plain note that never had one. Pure. */
+export function isChoosingType(fm: Record<string, unknown> | null | undefined): boolean {
+  if (!fm || !('type' in fm)) return false;
+  const v = fm.type;
+  return v === null || v === undefined || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && !v.length);
+}
+
+/* ─── people from the words, a person's picture, a closed list's default (1.22.0) ─────────────────────────────────── */
+
+/** The field of a type that holds its people: a link field to `person` (or a kind of person) that takes several, the
+ *  `linked_people` or `people` one first. Null for a type without one. Pure. */
+export function peopleField(s: Schema, type: string | null): string | null {
+  const isPerson = (t: string): boolean => {
+    for (let x: string | undefined = t, d = 0; x && d < 10; d++) { if (x === 'person') return true; x = s.types[x]?.extends; }
+    return false;
+  };
+  const fields: string[] = [];
+  for (let t: string | undefined = type ?? undefined, d = 0; t && d < 10; d++) {
+    const spec = s.types[t];
+    if (!spec) break;
+    for (const [f, l] of Object.entries(spec.links ?? {})) if (l.many !== false && isPerson(l.to) && !fields.includes(f)) fields.push(f);
+    t = spec.extends;
+  }
+  if (!type || isPerson(type)) return null;
+  return fields.find((f) => f === 'linked_people') ?? fields.find((f) => f === 'people') ?? fields[0] ?? null;
+}
+
+/** The link targets written in a note's words (wikilinks and embeds, not the properties), as written ("Beth Collins",
+ *  "People/Beth Collins"), without heading, block or alias. Pure. */
+export function bodyLinkTargets(text: string): string[] {
+  const body = text.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
+  // what Obsidian does not count as a link either: code (fenced and inline) and %% comments %%
+  const words = body.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '').replace(/`[^`\n]*`/g, '').replace(/%%[\s\S]*?%%/g, '');
+  const out: string[] = [];
+  const re = /!?\[\[([^\]|#^\n]+)(?:[#^][^\]|\n]*)?(?:\|[^\]\n]*)?\]\]/g;
+  for (let m = re.exec(words); m; m = re.exec(words)) {
+    const t = m[1]!.trim();
+    if (t && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
+
+/** The frontmatter text with `links` added to the list field `key` (written as Obsidian writes a list: one `- "[[x]]"`
+ *  per line), or null when the note has no frontmatter. The rest of the text is left as it is, byte for byte. Pure. */
+export function addToListField(text: string, key: string, links: string[]): { from: number; to: number; insert: string } | null {
+  const fm = /^---\r?\n([\s\S]*?\r?\n)?---(?:\r?\n|$)/.exec(text);
+  if (!fm || !links.length) return null;
+  const nl = text.includes('\r\n') ? '\r\n' : '\n';
+  const start = text.indexOf('\n') + 1;               // first line of the properties
+  const end = start + (fm[1]?.length ?? 0);            // where the closing --- starts
+  const lines = text.slice(start, end).split(/\r?\n/);
+  if (lines[lines.length - 1] === '') lines.pop();
+  const item = (l: string) => `  - "${l.replace(/"/g, '\\"')}"`;
+  const k = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const at = lines.findIndex((l) => new RegExp(`^(?:${k}|"${k}"|'${k}')\\s*:`).test(l));
+  if (at < 0) {
+    const insert = [`${key}:`, ...links.map(item)].join(nl) + nl;
+    return { from: end, to: end, insert };
+  }
+  const head = lines[at]!;
+  const rest = head.replace(/^("[^"]*"|'[^']*'|[^:]*):\s*/, '').replace(/\s+#.*$/, '').replace(/^#.*$/, '');
+  // a block scalar (`key: |`) or an anchor/alias is no list to add to: left as it is
+  if (/^[|>&*!]/.test(rest)) return null;
+  // the line offset of line `i` in the text
+  const offsetOf = (i: number) => start + lines.slice(0, i).reduce((n, l) => n + l.length + nl.length, 0);
+  if (!rest || rest === '[]' || rest === 'null' || rest === '~' || rest === '""' || rest === "''") {
+    // `key:` with an indented list under it, or empty: append after the list's last item
+    let last = at;
+    for (let i = at + 1; i < lines.length && /^\s*-\s/.test(lines[i]!); i++) last = i;
+    if (last === at) {
+      const from = offsetOf(at), to = from + head.length;
+      return { from, to, insert: [`${key}:`, ...links.map(item)].join(nl) };
+    }
+    const pos = offsetOf(last) + lines[last]!.length;
+    return { from: pos, to: pos, insert: nl + links.map(item).join(nl) };
+  }
+  const flow = /^\[(.*)\]\s*$/.exec(rest);
+  if (flow) {
+    const from = offsetOf(at), to = from + head.length;
+    const had = flow[1]!.trim();
+    return { from, to, insert: `${key}: [${had ? `${had}, ` : ''}${links.map((l) => `"${l.replace(/"/g, '\\"')}"`).join(', ')}]` };
+  }
+  // one value written on the line (`key: "[[A]]"`): a list of it and the new ones
+  const from = offsetOf(at), to = from + head.length;
+  return { from, to, insert: [`${key}:`, `  - ${rest}`, ...links.map(item)].join(nl) };
+}
+
+/** The picture extensions an avatar shows (the kit's AVATAR_EXTENSIONS). */
+const PICTURE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'bmp'];
+
+/** Where pictures live: the files folder's Images ("10 Files/Images"), from the schema. Pure. */
+export function imagesFolder(s: Pick<Schema, 'folders' | 'rooms'>): string {
+  const files = Object.keys(s.folders ?? s.rooms ?? {}).find((k) => /^10\b/.test(k)) ?? '10 Files';
+  return `${files}/Images`;
+}
+
+/** A picture's file name from the note's name: "Beth Collins.png", "Hollis & Vance LLP.jpg". Pure. */
+export function pictureName(noteName: string, ext: string): string {
+  const base = safeName(noteName).replace(/^Untitled\b.*/i, '') || 'picture';
+  return `${base}.${ext.toLowerCase().replace(/^\./, '') || 'png'}`;
+}
+
+/** The extension of a picture's MIME type ("image/png" → "png"), or null for one an avatar cannot show. Pure. */
+export function extOfMime(mime: string): string | null {
+  const m = /^image\/([a-z0-9.+-]+)$/i.exec(mime.trim());
+  if (!m) return null;
+  const e = m[1]!.toLowerCase().replace('svg+xml', 'svg').replace('jpeg', 'jpg');
+  return PICTURE_EXTENSIONS.includes(e) ? e : null;
+}
+
+/** The default a field reads as while empty: a journal entry's type is a Note (ICOR: a note is the plain kind). */
+export function choiceDefault(type: string | null, field: string): string | undefined {
+  return type === 'journal' && field === 'journal_type' ? 'note' : undefined;
 }

@@ -1,9 +1,9 @@
-import { AbstractInputSuggest, App, Modal, Notice, TFile, TFolder, normalizePath, setIcon } from 'obsidian';
+import { AbstractInputSuggest, App, Modal, Notice, TFile, TFolder, normalizePath, prepareFuzzySearch, setIcon } from 'obsidian';
 import type ObjectsPlugin from './main';
-import { CHOICE_ICON, PLACES, TYPE_PALETTE, addOption, creatableTypes, editType, fieldLabel, pluralLabel, renameObjectsView, templateEdit, typeProps, withOption, type PropDef, type PropKind, type TypeEdit, typeHex, type TypeSpec } from './core';
+import { CHOICE_ICON, PLACES, addOption, fuzzyFilter, colourKey, creatableTypes, editType, fieldLabel, pluralLabel, renameObjectsView, templateEdit, typeProps, typeSwatches, withOption, type PropDef, type PropKind, type Schema, type TypeEdit, typeHex, type TypeSpec } from './core';
 import { IconSuggest, objectsBaseFile } from './newtype';
 import { placeVars, typeVars } from './typed-links';
-import { actionBar, button, field as inputField, inkRoot } from './ui';
+import { actionBar, button, field as inputField, inkRoot, keepFootClear } from './ui';
 
 /** The colour a type shows now: its own in the schema, else its stage's light. */
 export function shownColour(plugin: ObjectsPlugin, type: string): string {
@@ -48,7 +48,9 @@ export async function addTypeOption(plugin: ObjectsPlugin, type: string, field: 
 
 /** The quick change from the badge or a base view: the colour and the icon only, applied as you pick them. */
 export async function setLook(plugin: ObjectsPlugin, type: string, look: { color?: string; icon?: string }) {
-  await writeSpec(plugin, type, (spec) => ({ ...spec, ...(look.color ? { color: look.color } : {}), ...(look.icon ? { icon: look.icon } : {}) }));
+  // a palette colour is written as its key ("teams"), so the type follows the palette; a colour of one's own as its hex
+  const color = look.color ? colourKey(plugin.store.schema, look.color) : undefined;
+  await writeSpec(plugin, type, (spec) => ({ ...spec, ...(color ? { color } : {}), ...(look.icon ? { icon: look.icon } : {}) }));
   await refreshAll(plugin);
 }
 
@@ -135,7 +137,9 @@ function confirm(app: App, title: string, lines: string[]): Promise<boolean> {
         for (const l of lines) ul.createEl('li', { text: l });
         const foot = actionBar(this.contentEl, [[['esc'], 'cancel']]);
         button(foot, 'Cancel').addEventListener('click', () => this.close());
-        button(foot, 'Change it', { kind: 'marker' }).addEventListener('click', () => { this.answered = true; done(true); this.close(); });
+        const yes = () => { this.answered = true; done(true); this.close(); };
+        button(foot, 'Change it', { kind: 'primary', keys: ['↵'] }).addEventListener('click', yes);
+        this.scope.register([], 'Enter', () => { yes(); return false; });
       }
       override onClose() { this.contentEl.empty(); if (!this.answered) done(false); }
     })(app);
@@ -143,12 +147,13 @@ function confirm(app: App, title: string, lines: string[]): Promise<boolean> {
   });
 }
 
-const PLACE_NAMES: Record<string, string> = { input: 'Input', control: 'Control', output: 'Output', refine: 'Refine', teams: 'Teams', gold: 'Gold', aynic: 'AYNIC' };
+const PLACE_NAMES: Record<string, string> = { input: 'Input blue', control: 'Control green', output: 'Output pink', refine: 'Refine orange (goals)', teams: 'ICOR for Teams purple (projects)', gold: 'Gold', aynic: 'AYNIC teal' };
 
-/** Colour swatches (INKLINE's place lights) and a colour of your own, for a type. The chosen one holds a check. */
-function swatches(parent: HTMLElement, current: string, pick: (c: string) => void) {
+/** Colour swatches (the schema's palette, then INKLINE's other place lights) and a colour of your own, for a type. The
+ *  chosen one holds a check. */
+function swatches(parent: HTMLElement, schema: Schema, current: string, pick: (c: string) => void) {
   const row = parent.createDiv({ cls: 'ico-swatches', attr: { role: 'radiogroup', 'aria-label': 'Colour' } });
-  const all = [...new Set([...TYPE_PALETTE.map((c) => c.toLowerCase()), current.toLowerCase()])];
+  const all = [...new Set([...typeSwatches(schema).map((c) => c.toLowerCase()), current.toLowerCase()])];
   const mark = (c: string) => row.querySelectorAll<HTMLElement>('.ico-swatch').forEach((b) => {
     const on = b.getAttribute('data-colour') === c;
     b.toggleClass('is-sel', on);
@@ -157,8 +162,8 @@ function swatches(parent: HTMLElement, current: string, pick: (c: string) => voi
     if (on) setIcon(b, 'check');
   });
   for (const c of all) {
-    const place = Object.entries(PLACES).find(([, h]) => h.toLowerCase() === c)?.[0];
-    const b = row.createEl('button', { cls: 'ico-swatch', attr: { type: 'button', role: 'radio', 'aria-label': place ? `${PLACE_NAMES[place] ?? place}'s light` : c, 'data-colour': c } });
+    const key = colourKey(schema, c), place = key.startsWith('#') ? undefined : key;
+    const b = row.createEl('button', { cls: 'ico-swatch', attr: { type: 'button', role: 'radio', 'aria-label': place ? (PLACE_NAMES[place] ?? place) : c, 'data-colour': c } });
     b.setCssProps(colourVars(c));
     b.addEventListener('click', () => { mark(c); pick(c); });
   }
@@ -189,11 +194,12 @@ export class TypeLookModal extends Modal {
     inkRoot(this.modalEl);
     this.setTitle(`${spec.label}: colour and icon`);
     this.contentEl.createDiv({ cls: 'ico-modal__desc', text: `Every ${spec.label.toLowerCase()} shows them: its badge, links to it, its view in the bases.` });
-    swatches(this.contentEl, shownColour(this.plugin, this.type), (c) => { void setLook(this.plugin, this.type, { color: c }); });
+    swatches(this.contentEl, this.plugin.store.schema, shownColour(this.plugin, this.type), (c) => { void setLook(this.plugin, this.type, { color: c }); });
     iconPicker(this.app, this.contentEl, spec.icon ?? 'shapes', (icon) => { void setLook(this.plugin, this.type, { icon }); });
-    const foot = actionBar(this.contentEl, [[['esc'], 'close']]);
+    // esc shows once, on Done (run 3, #12)
+    const foot = actionBar(this.contentEl);
     button(foot, 'All of the type…').addEventListener('click', () => { this.close(); new EditTypeModal(this.plugin, this.type).open(); });
-    button(foot, 'Done', { kind: 'marker' }).addEventListener('click', () => this.close());
+    button(foot, 'Done', { kind: 'primary', keys: ['esc'] }).addEventListener('click', () => this.close());
   }
 
   override onClose() { this.contentEl.empty(); }
@@ -211,13 +217,14 @@ class FolderSuggest extends AbstractInputSuggest<string> {
   constructor(app: App, input: HTMLInputElement, picked: (path: string) => void) {
     super(app, input);
     this.limit = 30;
+    keepFootClear(this, input);
     this.onSelect((v) => { this.setValue(v); this.close(); picked(v); });
   }
   protected getSuggestions(query: string): string[] {
     const all = this.app.vault.getAllLoadedFiles().filter((f): f is TFolder => f instanceof TFolder && !!f.path && f.path !== '/' && !f.path.startsWith('.') && !f.path.startsWith('_System'))
       .map((f) => f.path).sort((a, b) => a.localeCompare(b));
-    const q = query.trim().toLowerCase();
-    return q ? all.filter((p) => p.toLowerCase().includes(q)) : all;
+    // Obsidian's fuzzy search, best first, accents folded: "cafe" finds "Café" (1.6.4)
+    return fuzzyFilter(all, (p) => p, query, prepareFuzzySearch);
   }
   renderSuggestion(path: string, el: HTMLElement) {
     el.addClass('ico-folder-suggest');
@@ -226,7 +233,7 @@ class FolderSuggest extends AbstractInputSuggest<string> {
   }
 }
 
-/** Everything about a type in one place (Tom, 2026-11-29): the type's icon, name
+/** Everything about a type in one place (2026-11-29): the type's icon, name
  *  and colour on top, its folder, then its properties as one list. Each property reads as words with chips for what it
  *  holds; a click opens it in place to change its name, what it holds, its options or the type it links to. Drag to
  *  reorder, the bin on hover takes one out. Nothing is written until Save, and Save asks first when notes are affected
@@ -256,7 +263,7 @@ export class EditTypeModal extends Modal {
     setIcon(crumb.createSpan({ cls: 'ico-type-ed__crumb-icon' }), 'shapes');
     crumb.createSpan({ text: 'Object types' });
     crumb.createSpan({ cls: 'ico-type-ed__crumb-sep', text: '/' });
-    // the type's name opens the other types: their settings, one click away (Tom, 2026-11-29)
+    // the type's name opens the other types: their settings, one click away (2026-11-29)
     const switcher = crumb.createEl('button', { cls: 'ico-type-ed__switch', attr: { type: 'button', 'aria-label': 'Edit another type', 'aria-haspopup': 'menu' } });
     const crumbName = switcher.createSpan({ cls: 'ico-type-ed__crumb-name', text: this.edit.label });
     setIcon(switcher.createSpan({ cls: 'ico-type-ed__switch-icon' }), 'chevrons-up-down');
@@ -313,7 +320,7 @@ export class EditTypeModal extends Modal {
     head.after(iconSearch);
     const colour = contentEl.createDiv({ cls: 'ico-type-ed__field' });
     colour.createDiv({ cls: 'ico-type-ed__label', text: 'Colour' });
-    swatches(colour, shownColour(this.plugin, this.type), (c) => { this.edit.color = c; this.modalEl.setCssProps(colourVars(c)); });
+    swatches(colour, this.plugin.store.schema, shownColour(this.plugin, this.type), (c) => { this.edit.color = colourKey(this.plugin.store.schema, c); this.modalEl.setCssProps(colourVars(c)); });
     const folderRow = contentEl.createDiv({ cls: 'ico-type-ed__field' });
     folderRow.createDiv({ cls: 'ico-type-ed__label', text: 'Folder' });
     const folder = inputField(folderRow, { type: 'text', 'aria-label': 'Folder', placeholder: 'Pick or type a folder' }, { icon: 'folder' });
@@ -338,7 +345,7 @@ export class EditTypeModal extends Modal {
 
     const foot = actionBar(contentEl, [[['esc'], 'cancel']]);
     button(foot, 'Cancel').addEventListener('click', () => this.close());
-    button(foot, 'Save', { kind: 'marker', keys: ['⌘', '↵'] }).addEventListener('click', () => { void this.save(); });
+    button(foot, 'Save', { kind: 'primary', keys: ['⌘', '↵'] }).addEventListener('click', () => { void this.save(); });
     this.scope.register(['Mod'], 'Enter', () => { void this.save(); return false; });
   }
 
