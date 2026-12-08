@@ -32,7 +32,7 @@
  * The pure parts (claimWinner, partsFor, frontPart, openDecision, barFor, emptyWords, viewKindOf, subjectName,
  * segmentStep, stepIndex, hintsFor, contextApiOk) take plain data, for the tests. Nothing is imported from Obsidian: ItemView, Scope, Platform
  * and setIcon come in through useObsidian. */
-import { docOf, drawIcon, kitObsidian, kitQuiet, winOf } from './settings';
+import { docOf, newEl, drawIcon, kitObsidian, kitQuiet, winOf } from './settings';
 import { segmentedControl } from './controls';
 
 /* ─── the pure parts ─────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -204,7 +204,7 @@ export function stepIndex(i: number, n: number, key: string): number {
 /** The hints the foot shows for a focused row, from its data-hints ("↵:open;X:nothing to do"), else the defaults for a
  *  task row or a head. At most three (the kit's rule). Pure. */
 export function hintsFor(dataHints: string | null | undefined, head: boolean, mac: boolean, max = 3): Array<[string, string]> {
-  if (dataHints) return dataHints.split(';').map((h) => h.split(':')).filter((p) => p.length === 2).map((p) => [p[0] as string, p[1] as string] as [string, string]).slice(0, max);
+  if (dataHints) return dataHints.split(';').map((h) => h.split(':')).filter((p) => p.length === 2).map(([k = '', v = '']): [string, string] => [k, v]).slice(0, max);
   void mac;
   if (head) return [['↑↓', 'move'], ['←→', 'fold'], ['esc', 'back']];
   return [['↑↓', 'move'], ['.', 'menu'], ['esc', 'back']];
@@ -323,7 +323,7 @@ interface Appish {
 export interface ContextVault { version: string; dateOf(path: string): string | null; todayKey(now?: Date): string }
 
 function mk<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
-  const e = docOf(parent).createElement(tag);
+  const e = newEl(parent, tag);
   if (cls) e.className = cls;
   if (text !== undefined) e.textContent = text;
   parent.appendChild(e);
@@ -432,12 +432,12 @@ export function matchClickKey<E>(cands: Array<{ key: ClickKey; el: E }>, key: Cl
   if (exact) return exact.el;
   if (key.row !== null) {
     const sameRow = cands.filter((c) => c.key.row === key.row && c.key.cls === key.cls);
-    return sameRow.length === 1 ? sameRow[0]!.el : null;
+    return sameRow.length === 1 ? sameRow[0]?.el ?? null : null;
   }
   const loose = cands.filter((c) => c.key.row === null && c.key.cls === key.cls);
   const worded = loose.filter((c) => c.key.text === key.text);
-  if (worded.length) return worded[0]!.el;
-  return loose.length === 1 ? loose[0]!.el : null;
+  if (worded.length) return worded[0]?.el ?? null;
+  return loose.length === 1 ? loose[0]?.el ?? null : null;
 }
 /** How long after a press its click may still be carried to the new tree (kit 1.11.2). */
 export const CLICK_CARRY_MS = 3000;
@@ -518,7 +518,6 @@ function startHost(plugin: PluginLike, vault: ContextVault, reg: ContextRegistry
 
   const build = (view: ContextViewLike): HTMLElement => {
     const c = view.contentEl;
-    c.empty?.();
     c.textContent = '';
     c.classList.add('icor-context-host');
     const root = mk(c, 'section', 'icor-context');
@@ -685,7 +684,7 @@ function startHost(plugin: PluginLike, vault: ContextVault, reg: ContextRegistry
       sec.id = `icor-context-panel-${front.id}`;
       sec.setAttribute('aria-label', front.label);
     }
-    const tree = doc.createElement('div');
+    const tree = newEl(doc, 'div');
     tree.className = 'icor-context__tree';
     tree.setAttribute('role', 'tree');
     tree.setAttribute('aria-label', front.label);
@@ -754,7 +753,7 @@ function startHost(plugin: PluginLike, vault: ContextVault, reg: ContextRegistry
     const ctx = ctxOf(view);
     if (!entry || !tree || !old || !ctx.isDaily || old.dataset.date !== ctx.date || root.dataset.view !== ctx.viewType) { draw(view, part); return; }
     const doc = docOf(root);
-    const sec = doc.createElement('div');
+    const sec = newEl(doc, 'div');
     sec.className = 'ids-section';
     sec.dataset.icorSection = entry.id;
     sec.dataset.owner = entry.owner;
@@ -884,13 +883,14 @@ function startHost(plugin: PluginLike, vault: ContextVault, reg: ContextRegistry
   const roving = (root: HTMLElement) => {
     const list = items(root);
     if (!list.length) return;
-    if (!list.some((i) => i.tabIndex === 0)) { for (const i of list) i.tabIndex = -1; (list[0] as HTMLElement).tabIndex = 0; }
+    if (!list.some((i) => i.tabIndex === 0)) { for (const i of list) i.tabIndex = -1; const first = list[0]; if (first) first.tabIndex = 0; }
   };
   const focusItem = (root: HTMLElement, el: HTMLElement | undefined | null, quiet = false) => {
     if (!el) return;
     for (const i of root.querySelectorAll<HTMLElement>('[role="treeitem"][tabindex="0"]')) if (i !== el) i.tabIndex = -1;
     el.tabIndex = 0;
-    el.focus({ preventScroll: true, focusVisible: !quiet } as FocusOptions);
+    const how: FocusOptions & { focusVisible?: boolean } = { preventScroll: true, focusVisible: !quiet };
+    el.focus(how);
     el.scrollIntoView?.({ block: 'nearest' });
   };
   const landing = (root: HTMLElement): HTMLElement | null => {

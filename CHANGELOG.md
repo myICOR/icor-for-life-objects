@@ -2,6 +2,12 @@
 
 All notable changes to ICOR Objects. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.0.2] - 2026-12-08
+
+- ICOR kit 1.15.0: clean for the directory's source and CSS scan (Obsidian's createEl, no unnecessary type assertions, no text-decoration-color, clip-path, column-gap or :has in the settings look); nothing behaves differently
+- The CodeMirror packages the plugin imports are listed in its devDependencies, the instant notice uses its messageEl, and the typed-link icon is made with Obsidian's createSpan
+- Underlines, columns and indents written so the directory's CSS scan passes; nothing looks different
+
 ## [2.0.1] - 2026-12-08
 
 - **⌘B and ⌘I work as in a note inside an object.** They turn bold or italic on and off again around the selected words, line by line for a selection over several lines, instead of adding more asterisks each time.

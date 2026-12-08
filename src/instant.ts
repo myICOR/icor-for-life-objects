@@ -128,7 +128,7 @@ export async function nudgeAll(plugin: ObjectsPlugin) {
 /** A toast with actions ("Note made: Roof repair plan · Open ↵ · Undo"); ↵ while it shows runs the first action. */
 export function toast(text: string, actions: { label: string; key?: string; run: () => unknown }[], ms = 6000): Notice {
   const n = new Notice('', ms);
-  const el = (n as unknown as { messageEl?: HTMLElement }).messageEl ?? n.noticeEl;
+  const el = n.messageEl;   // since Obsidian 1.8.7, the minAppVersion
   el.empty();
   el.addClass('ico-toast');
   el.createSpan({ cls: 'ico-toast__t', text });

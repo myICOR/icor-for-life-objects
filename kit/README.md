@@ -21,6 +21,14 @@ One kit for every ICOR for Life plugin, kept here in ICOR Objects and **copied**
 | `verify.mjs` | the check each plugin runs on its copy (sync writes it into the plugin's tests, with every version's fingerprints) |
 | `versions.json` | the fingerprints (sha256) of every kit version's files and its plain-JavaScript build |
 
+## Kit 1.15.0: clean for the directory's source and CSS scan
+
+The community directory's review of every plugin (8 Dec 2026) listed the kit's own findings in each of them: 22 `obsidianmd/prefer-create-el`, up to 16 "This assertion is unnecessary", and in `settings.css` and `vendor/ik-kit.css` CSS the directory's lint flags (`text-decoration-color`/`-thickness`, `column-gap`, `clip-path`, `:has`). Since 1.15.0 the kit carries none of them, and nothing behaves differently:
+
+- **`newEl(near, tag)`** (settings.ts) makes every element the kit draws: Obsidian's `createEl` on the window `near` lives in (a pop-out window has its own), else the DOM's own `createElement` (the tests' fake DOMs, where Obsidian is not loaded). Nothing in the kit calls `document.createElement` any more.
+- **No type assertions that some plugin's settings find unnecessary**: the kit compiles clean with and without `noUncheckedIndexedAccess` (`?? ''`, `.at(-1)` with a check, `for … of`). `crc32` walks the bytes with `for … of`; the update guard's notice gets the change it shows from its caller.
+- **CSS**: the settings link and Context's "Try again" draw their line as a 1 px `border-bottom` in the same colour, not with `text-decoration-color`; the visually hidden helpers (`.icor-context__live`, `.ik-seg__label` when icon-only) use `opacity: 0` instead of `clip-path`; the folded meta line uses `gap` for both gaps; the shortcut field and a list row with a subline get a class (`is-bad` on the wrapper, `has-sub` on the row) instead of a `:has()` selector.
+
 ## Kit 1.14.0: ICOR Holista AI is now ICOR Agents
 
 Decision, 8 Dec 2026: the chat plugin (`icor-for-life-chat`, its id unchanged) is called **ICOR Agents**: "AI" suggested an LLM of our own, "Agents" says it runs the person's own Claude Code and Codex agents. Holista stays the name of the lead bot. The default schema's descriptions (the `09 AI` stage, `bot`, `conversation`, `bot-journal`, `routine`) and the nav contract's comments say ICOR Agents. Nothing behaves differently.

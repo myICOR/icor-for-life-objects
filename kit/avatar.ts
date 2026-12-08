@@ -36,8 +36,8 @@ export function imageLinkOf(value: unknown): string | null {
   if (!s) return null;
   const wiki = /^!?\[\[([^\]|#]+)(?:[#|][^\]]*)?\]\]$/.exec(s);
   const md = /^!?\[[^\]]*\]\(<?([^)>]+)>?\)$/.exec(s);
-  if (wiki) s = wiki[1]!.trim();
-  else if (md) s = asWritten(md[1]!.trim());
+  if (wiki) s = (wiki[1] ?? '').trim();
+  else if (md) s = asWritten((md[1] ?? '').trim());
   if (/^[a-z]+:\/\//i.test(s)) return null;              // a web address: never fetched
   const ext = /\.([a-z0-9]+)$/i.exec(s)?.[1]?.toLowerCase();
   return ext && AVATAR_EXTENSIONS.includes(ext) ? s : null;

@@ -87,8 +87,7 @@ class TypeIcon extends WidgetType {
   constructor(private type: string, private vars: Record<string, string>, private avatar: { src: string; shape: string } | null = null) { super(); }
   override eq(o: TypeIcon) { return o.type === this.type && styleOf(o.vars) === styleOf(this.vars) && o.avatar?.src === this.avatar?.src; }
   toDOM() {
-    const s = document.createElement('span');
-    s.className = 'ico-typed-icon';
+    const s = createSpan({ cls: 'ico-typed-icon' });
     if (this.avatar) { s.classList.add('has-ico-avatar', `is-${this.avatar.shape}-avatar`); s.style.setProperty('--ico-avatar', avatarCss(this.avatar.src)); }
     s.setAttribute('data-ico-type', this.type);
     s.setCssProps(this.vars);
