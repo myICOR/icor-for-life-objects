@@ -35,7 +35,7 @@ import { TypedCards } from './hovercard';
 import { updateGuard, type BreakingChange, type UpdateGuard } from './icor-kit';
 import { DAILY_TYPE, isTemporaryName, closedDefaults, contextHost, coreDailyFolder, folderIn, freshNotes, nameSleepingTabs, typeColorIn, untitledName, type ContextPartHandle, type FreshHandle, type KitSchema } from './icor-kit';
 import { startContextParts } from './context-parts';
-import { CHANGE_TYPE_TITLE, OBJECTS_BASE, dayKey, inboxFolder, lineCommandName, linkPrompt, linkedInField, PLACES, aNoun, addLink, dailyFolderFor, defaultJournalType, UNTYPED_NOTE_COMMAND, newTypeCommandId, OWN_LINE_COMMANDS, bodyLinkTargets, entryTitle, goalFields, withOriginal, inDailyFolder, isA, lineLinks, linkLabel, prefillLinks, withoutCarried, nounPlural, skillsFolderFor, lookClasses, creatableTypes, lineTitle, noun, pluralLabel, typeLight, withParent } from './core';
+import { CHANGE_TYPE_TITLE, OBJECTS_BASE, dayKey, inboxFolder, lineCommandName, linkPrompt, linkedInField, PLACES, aNoun, addLink, dailyFolderFor, defaultJournalType, UNTYPED_NOTE_COMMAND, newTypeCommandId, OWN_LINE_COMMANDS, bodyLinkTargets, entryTitle, goalFields, withOriginal, inDailyFolder, isA, lineLinks, linkLabel, prefillLinks, withoutCarried, nounPlural, skillsFolderFor, lookClasses, creatableTypes, lineTitle, madeInFolderAfter, madeInPath, noun, pluralLabel, typeLight, withParent } from './core';
 
 export interface ObjectsOptions {
   schemaPath: string;
@@ -486,6 +486,8 @@ export default class ObjectsPlugin extends Plugin {
     this.registerEvent(this.app.vault.on('rename', mark));
     // 1.22.4 (m5): an entry made at once without ICOR Journal keeps its dated name when its title is typed
     this.registerEvent(this.app.vault.on('rename', (f, old) => { if (f instanceof TFile) this.keepDatedName(f, old); }));
+    // 2.0.3: an artifact made at once in its work folder takes its title along, folder and page name, when it is named
+    this.registerEvent(this.app.vault.on('rename', (f, old) => { if (f instanceof TFile) this.keepMadeInFolder(f, old); }));
     this.registerEvent(this.app.vault.on('rename', (f, old) => this.connections.renamed(old, f.path)));
     this.register(() => { for (const el of Array.from(document.querySelectorAll('.ico-daily-note'))) el.removeClass('ico-daily-note'); });
     this.registerEditorSuggest(new MentionSuggest(this.app, this));
@@ -809,12 +811,15 @@ export default class ObjectsPlugin extends Plugin {
     picker.open();
   }
 
-  /** "Untitled note", "Untitled project 2": the temporary name in the type's folder. */
+  /** "Untitled note", "Untitled project 2": the temporary name in the type's folder. A type made in a work folder first
+   *  (`made_in`, the artifact): a name that is free both for today's work folder and among the kept ones. */
   tempName(type: string): string {
     const spec = this.store.schema.types[type];
     const home = this.store.folderOf(type) ?? '';
     const what = noun(type, spec?.label ?? type);
-    return untitledName(what, (n) => !!this.app.vault.getAbstractFileByPath(normalizePath(`${home}/${n}.md`)));
+    const has = (p: string) => !!this.app.vault.getAbstractFileByPath(normalizePath(p));
+    if (spec?.made_in) return untitledName(what, (n) => { const b = madeInPath(spec, dayKey(new Date()), n); return !!b && (has(b.folder) || (!!home && has(`${home}/${n}`))); });
+    return untitledName(what, (n) => has(`${home}/${n}.md`));
   }
 
   /** Undo a line made into an object: the object to the trash and the line's "→ [[…]]" off again. */
@@ -849,14 +854,17 @@ export default class ObjectsPlugin extends Plugin {
       return path;
     }
     const folderShaped = /<Title>|<Name>/i.test(spec.path ?? '');
+    // 2.0.3: made in a work folder first (the artifact): <made_in>/<YYYY-MM-DD> <Title>/<Title>.md, named like any New object
+    const madeIn = !!spec.made_in?.trim();
     const values = { ...closedDefaults(spec), ...(o.values ?? {}) };
     // a journal entry's type is the caller's, else Interaction with a person, else Note (never the list's first value)
     if (type === 'journal' && !o.values?.journal_type) values.journal_type = defaultJournalType(links);
-    const title = o.title?.trim() || (folderShaped || spec.path ? '' : this.tempName(type)) || 'untitled';
+    const title = o.title?.trim() || (madeIn || !(folderShaped || spec.path) ? this.tempName(type) : '') || 'untitled';
     // a dated entry (journal) keeps its words in `title`: the caller's, or the ones typed into its inline title (m5)
     if (/<slug>/.test(spec.path ?? '') && spec.fields.includes('title') && o.title?.trim() && !values.title) values.title = o.title.trim();
     const f = await createObject(this.app, this.store, this.options.templatesFolder, { type, title, values, links, body: o.body ?? null });
     if (/<slug>/.test(spec.path ?? '')) this.datedWatch.set(f.path, type);
+    if (madeIn) this.madeInWatch.set(f.path, type);
     // a name taken from the title (person, company, habit: `name: {{title}}`) stays empty while the name is temporary
     if (!o.title?.trim() && /\nname: Untitled /.test(await this.app.vault.read(f))) await this.app.fileManager.processFrontMatter(f, (fm: Record<string, unknown>) => { fm.name = ''; });
     countMade(this, type);
@@ -881,6 +889,33 @@ export default class ObjectsPlugin extends Plugin {
     if (now && now !== type) return;
     this.datedWatch.set(f.path, type);
     void placeDatedEntry(this, f, type, old, dayKey(new Date())).catch((e: Error) => { new Notice(`The entry could not be renamed: ${e.message}`); });
+  }
+
+  /** 2.0.3: notes of a type made in a work folder first (the artifact) that Objects made this session, by path. Named in
+   *  their inline title ("Untitled artifact" → "Launch dashboard"), their work folder follows
+   *  (`08 Workbench/2026-12-09 Launch dashboard/`) and `entry` too while it still names a page not made yet, for as
+   *  long as Obsidian runs. A note moved out of its work folder, or renamed by hand later, is left alone. */
+  private madeInWatch = new Map<string, string>();
+  private keepMadeInFolder(f: TFile, old: string) {
+    const type = this.madeInWatch.get(old);
+    if (!type) return;
+    this.madeInWatch.delete(old);
+    const spec = this.store.schema.types[type], dir = f.parent;
+    // only a rename in place, in a work folder named after the old title, to a work folder name that is free
+    const to = spec && dir ? madeInFolderAfter(spec.made_in, old, f.path) : null;
+    const now = this.store.typeOf(f);   // made into another type since: not an artifact any more
+    if (!to || !dir || (now && now !== type) || this.app.vault.getAbstractFileByPath(normalizePath(to))) return;
+    const before = old.slice(old.lastIndexOf('/') + 1).replace(/\.md$/, '');
+    const has = (p: string) => !!this.app.vault.getAbstractFileByPath(normalizePath(p));
+    void (async () => {
+      // `entry` follows when it names the note itself, or the old title's page while that page is not made yet
+      await this.app.fileManager.processFrontMatter(f, (fm: Record<string, unknown>) => {
+        if (fm.entry === `${before}.md`) fm.entry = `${f.basename}.md`;
+        else if (fm.entry === `${before}.html` && !has(`${dir.path}/${before}.html`)) fm.entry = `${f.basename}.html`;
+      });
+      await this.app.fileManager.renameFile(dir, normalizePath(to));
+      this.madeInWatch.set(f.path, type);
+    })().catch((e: Error) => { new Notice(`Its work folder could not be renamed: ${e.message}`); });
   }
 
   /** A fresh note got its name (Obsidian's inline title renamed it): a type whose template writes `name: {{title}}`

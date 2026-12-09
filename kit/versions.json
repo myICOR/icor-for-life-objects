@@ -373,5 +373,20 @@
     "update-guard.ts": "f78d26f18978bd4b49323b7370306d078faba95c157af2c20f55ed320f8aaac9",
     "ik-kit.css": "66b1042fefa36281df2a1acd09e3ace25f7b7d76f83cdb74b5c0da5ec13470cf",
     "icor-kit.js": "77aec4fb8bc6406c5f234bb3c5a751e3c62087efe7f1f07ea9e4b44cd9cde745"
+  },
+  "1.15.1": {
+    "index.ts": "78112637bedf3c90d11831788846ad1557f7e907b1a01d9ef1c4e1b158068221",
+    "default-schema.ts": "0111471997e6a75012863da700e859308b4a99b782d25f1879c6676fb5edfb89",
+    "settings.ts": "ba7c0d40bd6322bb01de016767ab437e09d8deeb5eef31225d5a654a65e4634a",
+    "settings.css": "7eb2db60b0d8ad9cc8f653b6c9c928271b558cd7ca163644af5bfd5ff92f8d82",
+    "daily.ts": "2d22e3a3c6bedbab79e17f904190a168a051e9916cb6fdc79f092fa82e5d4c7e",
+    "nav.ts": "a1dacbd04ade246a321bb91964cb94a7c0e16257ee1b827c0b6395e4ddc93ba2",
+    "context.ts": "ae826bc7b43ef38f08030a6998e1a0231a8acf24d70a7782c50091f563c04560",
+    "controls.ts": "bb187c746449c6a2563389dc54ec22af2405d17e7d14a9e2f9bfdb14e91c5cf3",
+    "fresh.ts": "61481af126bcf32b1914777c21f9bb70b6fbcd232ddf16e77e6fd36e772519ea",
+    "avatar.ts": "bed9b681170d39b0a26c864837b7216be0d84b69e92a619c76a085ce4b0fe23f",
+    "update-guard.ts": "f78d26f18978bd4b49323b7370306d078faba95c157af2c20f55ed320f8aaac9",
+    "ik-kit.css": "66b1042fefa36281df2a1acd09e3ace25f7b7d76f83cdb74b5c0da5ec13470cf",
+    "icor-kit.js": "b196f6c35b7a2f80fcbac12456b95723b716c3c66569b29f7d475d30b4b353dc"
   }
 }

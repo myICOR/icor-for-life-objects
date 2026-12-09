@@ -2,6 +2,13 @@
 
 All notable changes to ICOR Objects. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.0.3] - 2026-12-09
+
+- **An artifact is made in the Workbench.** A new artifact (a dashboard, a mini app, a page your AI builds) is made in a folder of its own, `08 Workbench/<YYYY-MM-DD> <Title>/<Title>.md`, with `entry: <Title>.html` naming the page beside it, and opens at once like every new object. Name it in its title and its work folder follows. Objects reads this from the schema's `made_in`, so any type made in a work folder first works the same way. It is never made where finished artifacts are kept (`10 Files/Artifacts`): your AI files it there when you say it should last.
+- **Artifacts stay where they are.** Keep files where they belong leaves an artifact's note, its page and the files it uses alone in its Workbench folder and in `10 Files/Artifacts/<Title>/`, and never sends a file to `10 Files/Artifacts`: no file type belongs there by its extension, so an `.html` or a note in the top folder still goes to the Inbox.
+- **Changing a note's type to artifact leaves it where it is**, so a note is never parted from its page or moved into `10 Files/Artifacts`. Inline objects still never make an artifact.
+- ICOR kit 1.15.1: the default schema follows the ICOR for Life folder of 9 Dec 2026: artifacts are made in `08 Workbench` and kept in `10 Files/Artifacts`, an artifact can be an `app`, and `10 Files/Artifacts` takes any file and notes.
+
 ## [2.0.2] - 2026-12-08
 
 - ICOR kit 1.15.0: clean for the directory's source and CSS scan (Obsidian's createEl, no unnecessary type assertions, no text-decoration-color, clip-path, column-gap or :has in the settings look); nothing behaves differently

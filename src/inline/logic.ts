@@ -17,6 +17,8 @@ export interface TypeDef {
 	path?: string;
 	extends?: string;
 	quick?: string[];
+	// made in a work folder first (the artifact: `08 Workbench`), never from a line
+	made_in?: string;
 }
 export interface Schema {
 	palette?: Record<string, string>;
@@ -44,6 +46,7 @@ export function objectTypes(schema: Schema, colorOf: (id: string) => string | nu
 		if (!t || t.owner !== "you" || !t.folder || !t.template) continue;
 		if (id === "scratchpad" || id === "capture") continue;
 		if (t.path === "<Title>/<Title>.md") continue; // a folder per note (an artifact): not made from a line
+		if (typeof t.made_in === "string" && t.made_in.trim()) continue; // made in a work folder of its own (2.0.3)
 		out.push({
 			id,
 			label: t.label || id,

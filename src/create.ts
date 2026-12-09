@@ -6,7 +6,7 @@ import { fileLook, pickRow } from './pickrow';
 import { noteTitle } from './titles';
 import type { SchemaStore } from './vaultschema';
 import {
-  addLink, bareNote, creatableTypes, typeGroups, dayKey, fillTemplate, tidyTop, noun, pathFromPattern, pruneForKind, safeName, withOriginal,
+  addLink, bareNote, creatableTypes, typeGroups, dayKey, fillTemplate, tidyTop, madeInPath, noun, pathFromPattern, pruneForKind, safeName, withOriginal,
 } from './core';
 
 export interface Draft {
@@ -37,26 +37,37 @@ async function ensureFolder(app: App, path: string) {
   }
 }
 
-/** Creates one object: its template (or a bare note from the schema) in its folder, then the chosen values and links. */
+/** Creates one object: its template (or a bare note from the schema) in its folder, then the chosen values and links.
+ *  A type made in a work folder first (`made_in`, the artifact; 2.0.3) is made there instead, in a folder of its own,
+ *  `<made_in>/<YYYY-MM-DD> <Title>/<Title>.md`, with `entry` naming its page beside it, `<Title>.html`; only the
+ *  person's AI files it into its type's folder later (file-artifact.py). */
 export async function createObject(app: App, store: SchemaStore, templatesFolder: string, d: Draft): Promise<TFile> {
   const s = store.schema, spec = s.types[d.type];
   const home = store.folderOf(d.type);
-  if (!spec || !home) throw new Error(`the schema has no folder for ${d.type}`);
   const now = new Date(), date = dayKey(now);
+  const bench = madeInPath(spec, date, d.title);
+  if (!spec || (!home && !bench)) throw new Error(`the schema has no folder for ${d.type}`);
   const name = safeName(d.title);
   if (!name) throw new Error('give it a title');
 
-  // a type whose schema gives its file a pattern (a journal entry: YYYY/MM/YYYY-MM-DD_<slug>.md) is made after it
+  // a type whose schema gives its file a pattern (a journal entry: YYYY/MM/YYYY-MM-DD_<slug>.md) is made after it; a
+  // made-in type in its own work folder instead (its pattern, <Title>/<Title>.md, is where it is kept)
   const patterned = pathFromPattern(spec.path, date, d.title);
-  const rel = patterned ?? `${name}.md`;
+  const rel = (bench ? null : patterned) ?? `${name}.md`;
   const cut = rel.lastIndexOf('/');
-  const folder = cut >= 0 ? `${home}/${rel.slice(0, cut)}` : home;
-  const file = rel.slice(cut + 1);
+  const folder = bench ? bench.folder : cut >= 0 ? `${home}/${rel.slice(0, cut)}` : (home ?? '');
+  const file = bench ? bench.file : rel.slice(cut + 1);
+  if (bench) {
+    // one thing, one note (as new-entity.py): a work folder of that name today, or one kept already (10 Files/Artifacts/<Title>/)
+    if (app.vault.getAbstractFileByPath(normalizePath(folder))) throw new Error(`${folder} already exists`);
+    const kept = home ? normalizePath(`${home}/${name}`) : null;
+    if (kept && app.vault.getAbstractFileByPath(kept)) throw new Error(`${name} already exists in ${home}`);
+  }
   await ensureFolder(app, folder);
   let path = normalizePath(`${folder}/${file}`);
   if (app.vault.getAbstractFileByPath(path)) {
     // a dated note may have a brother of the same name that day; any other note is one of a kind
-    if (!patterned) throw new Error(`${name} already exists in ${folder}`);
+    if (!patterned || bench) throw new Error(`${name} already exists in ${folder}`);
     for (let n = 2; app.vault.getAbstractFileByPath(path); n++) path = normalizePath(`${folder}/${file.replace(/\.md$/, `-${n}.md`)}`);
   }
 
@@ -78,6 +89,8 @@ export async function createObject(app: App, store: SchemaStore, templatesFolder
   await app.fileManager.processFrontMatter(created, (fm: Record<string, unknown>) => {
     for (const [k, v] of Object.entries(d.values)) if (v !== '') fm[k] = v;
     for (const [k, v] of Object.entries(d.fields ?? {})) if (v !== undefined) fm[k] = v;
+    // its page beside it, as new-entity.py names it (the caller's entry wins: `<Title>.md` for a Markdown dashboard)
+    if (bench && spec.fields.includes('entry') && (fm.entry === undefined || fm.entry === null || fm.entry === '')) fm.entry = `${name}.html`;
     for (const [k, names] of Object.entries(d.links)) {
       const many = spec.links[k]?.many ?? true;
       for (const n of names) fm[k] = addLink(fm[k], n, many);
