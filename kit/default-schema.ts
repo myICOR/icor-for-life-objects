@@ -26,7 +26,7 @@ export const DEFAULT_SCHEMA: unknown = {
     "11 Databases": "Objects.base (every object, a view per type), and data too large or row-shaped for notes; no notes"
   },
   "files": {
-    "$comment": "Where a file goes inside 10 Files, by its extension. An AI, the guard (_System/Tools/guard-paths.py) and the ICOR Objects plugin all follow this map; a file whose extension is not here goes to 00 Inbox.",
+    "$comment": "Where a file goes inside 10 Files, by its extension. An AI, the guard (_System/Tools/guard-paths.py) and the ICOR Objects plugin all follow this map; a file whose extension is not here goes to 00 Inbox. A kind with `notes` may hold notes too, and one with `any_file` takes any file inside it (an artifact's folder: its note, its .html page and what the page uses) without claiming an extension elsewhere: an .html report may still sit in Documents.",
     "Images": {
       "what": "pictures, screenshots, photos, drawings",
       "extensions": [
@@ -91,6 +91,12 @@ export const DEFAULT_SCHEMA: unknown = {
         "txt",
         "csv"
       ]
+    },
+    "Artifacts": {
+      "what": "the pages your AI built that you keep (evergreen artifacts): one folder each, <Title>/, with its note <Title>.md, its page <Title>.html and any file the page uses",
+      "extensions": [],
+      "notes": true,
+      "any_file": true
     }
   },
   "stages": {
@@ -350,8 +356,8 @@ export const DEFAULT_SCHEMA: unknown = {
     },
     "artifact": {
       "label": "Artifact",
-      "description": "A page a bot made on request: a dashboard, a small website, a mockup, an explainer or a chart. One self-contained page (CSS and JavaScript inline, nothing from the web) in a folder with its note; the note says what it is for and links to what it serves. It opens in the system browser. Only the pieces worth keeping are filed here; a throwaway mockup stays in the Workbench.",
-      "folder": "04 Notes/Artifacts",
+      "description": "A page an AI built on request: a dashboard, a mini app, a small website, a mockup, an explainer or a chart. Always files in this folder, opened in Obsidian; never a claude.ai artifact, a ChatGPT canvas or a file outside the folder. While it is work in progress it stays in its Workbench folder, 08 Workbench/<YYYY-MM-DD> <Title>/ (`made_in`): its note, <Title>.md, says what it is for and links to what it serves, and `entry` names the page beside it: <Title>.html, one self-contained page (CSS, JavaScript and data inline, nothing from the web) that ICOR Interface opens in a sandboxed tab, or the note itself for a Markdown dashboard (Bases embeds, links, tables). An artifact is a file, not a note: when the person says it is evergreen, the note and its page move here unchanged, to 10 Files/Artifacts/<Title>/ (file-artifact.py), and the work folder moves to Done; a mockup looked at once stays in the Workbench.",
+      "folder": "10 Files/Artifacts",
       "template": "artifact.md",
       "icon": "app-window",
       "color": "control",
@@ -376,6 +382,7 @@ export const DEFAULT_SCHEMA: unknown = {
       "values": {
         "artifact_type": [
           "dashboard",
+          "app",
           "website",
           "mockup",
           "explainer",
@@ -406,7 +413,8 @@ export const DEFAULT_SCHEMA: unknown = {
           "many": true
         }
       },
-      "path": "<Title>/<Title>.md"
+      "path": "<Title>/<Title>.md",
+      "made_in": "08 Workbench"
     },
     "handwriting": {
       "label": "Handwritten note",

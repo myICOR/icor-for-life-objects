@@ -28,6 +28,10 @@ export interface TypeSpec {
   extends?: string;
   /** the words an option is shown with, by field and value (`labels.status.active: "Started"`); the value stays as written */
   labels?: Record<string, Record<string, string>>;
+  /** where a note of this type is made first (scaffold 9 Dec 2026: the artifact, `08 Workbench`): in a work folder of its
+   *  own, `<made_in>/<YYYY-MM-DD> <Title>/<Title>.md`; its `folder` is where it lasts, filed there by the person's AI
+   *  (file-artifact.py), never by Objects */
+  made_in?: string;
 }
 export interface Schema {
   schema: number;
@@ -44,9 +48,14 @@ export interface Schema {
   my_life: string[];
   worlds?: { inner: string; outer: string };
   /** which file goes in which folder of the files folder, by extension: folder → its extensions (2026-11-30) */
-  files?: Record<string, { what?: string; extensions?: string[] } | string>;
+  files?: Record<string, FileKind | string>;
   types: Record<string, TypeSpec>;
 }
+
+/** A folder of the files folder: the extensions that go there; `notes`: it may hold notes too; `any_file`: it takes any
+ *  file inside it without claiming an extension (Artifacts, scaffold 9 Dec 2026: an artifact's note, its page and what
+ *  the page uses). */
+export interface FileKind { what?: string; extensions?: string[]; notes?: boolean; any_file?: boolean }
 
 /** Types a person makes by hand, in the order a menu shows them: My Life first, then the rest. */
 export function creatableTypes(s: Schema): string[] {
@@ -799,6 +808,12 @@ export function fileKinds(s: Pick<Schema, 'files'>): Record<string, string[]> {
   return Object.keys(out).length ? out : DEFAULT_FILES;
 }
 
+/** The folders of the files folder that take any file inside them (`any_file`: Artifacts), so nothing in them is moved
+ *  by its extension; they claim no extension, so nothing is ever sent there either. */
+export function anyFileKinds(s: Pick<Schema, 'files'>): Set<string> {
+  return new Set(Object.entries(s.files ?? {}).filter(([, v]) => !!v && typeof v === 'object' && v.any_file === true).map(([k]) => k));
+}
+
 /** The folder of the files folder a file name belongs in (Images, Videos, Audio, Documents), or null. */
 export function kindOf(name: string, s: Pick<Schema, 'files'>): string | null {
   const ext = name.includes('.') ? (name.split('.').pop() ?? '').toLowerCase() : '';
@@ -834,7 +849,7 @@ export function placeFor(path: string, s: Pick<Schema, 'folders' | 'rooms' | 'fi
   const { assets } = strayRooms(s);
   if (!assets || parts.length !== 3 || parts[0] !== assets || name.startsWith('.')) return null;
   const kinds = fileKinds(s);
-  if (!((parts[1] ?? '') in kinds)) return null;
+  if (!((parts[1] ?? '') in kinds) || anyFileKinds(s).has(parts[1] ?? '')) return null;
   const kind = kindOf(name, s);
   return kind && kind !== parts[1] ? `${assets}/${kind}` : null;
 }
@@ -1606,6 +1621,31 @@ export function pathFromPattern(pattern: string | undefined, day: string, title:
   const name = safeName(title);
   return pattern.replace(/YYYY-MM-DD/g, day).replace(/YYYY/g, y).replace(/MM/g, m).replace(/DD/g, d)
     .replace(/<slug>/g, slugify(title) || 'entry').replace(/<(Title|Name|title|name)>/g, name);
+}
+
+/** Where a note of a type made in a work folder first (`made_in`, the artifact) is made: its own dated folder in
+ *  `made_in`, `<made_in>/<YYYY-MM-DD> <Title>`, and in it `<Title>.md` (as new-entity.py makes it). Null for any other
+ *  type, or a title with no name in it. */
+export function madeInPath(spec: Pick<TypeSpec, 'made_in'> | undefined, day: string, title: string): { folder: string; file: string } | null {
+  const bench = typeof spec?.made_in === 'string' ? spec.made_in.trim().replace(/^\/+|\/+$/g, '') : '';
+  const name = safeName(title);
+  if (!bench || !name) return null;
+  return { folder: `${bench}/${day} ${name}`, file: `${name}.md` };
+}
+
+/** A made-in note renamed in its own work folder (its title typed into the inline title): the folder its work folder
+ *  should be renamed to, `<made_in>/<YYYY-MM-DD> <new title>`, or null when the rename is anything else (another
+ *  folder, the same name, a work folder not named after the old title). */
+export function madeInFolderAfter(made_in: string | undefined, oldPath: string, newPath: string): string | null {
+  const bench = typeof made_in === 'string' ? made_in.trim().replace(/^\/+|\/+$/g, '') : '';
+  if (!bench) return null;
+  const parse = (p: string) => {
+    const m = /^(.*)\/(\d{4}-\d{2}-\d{2}) ([^/]+)\/([^/]+)\.md$/.exec(p);
+    return m && m[1] === bench ? { day: m[2] ?? '', folderTitle: m[3] ?? '', name: m[4] ?? '' } : null;
+  };
+  const a = parse(oldPath), b = parse(newPath);
+  if (!a || !b || a.day !== b.day || a.folderTitle !== b.folderTitle || a.folderTitle !== a.name || a.name === b.name) return null;
+  return `${bench}/${b.day} ${b.name}`;
 }
 
 /** The day a note was made: its `created` property when that is a day, else the file's creation time. */

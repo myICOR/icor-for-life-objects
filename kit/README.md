@@ -21,6 +21,10 @@ One kit for every ICOR for Life plugin, kept here in ICOR Objects and **copied**
 | `verify.mjs` | the check each plugin runs on its copy (sync writes it into the plugin's tests, with every version's fingerprints) |
 | `versions.json` | the fingerprints (sha256) of every kit version's files and its plain-JavaScript build |
 
+## Kit 1.15.1: artifacts are made in the Workbench and kept in 10 Files/Artifacts
+
+The default schema follows the scaffold of 9 Dec 2026 (copied value for value from its `_System/schema.json`): the `artifact` type is made in a Workbench folder of its own (`made_in: "08 Workbench"`, `08 Workbench/<YYYY-MM-DD> <Title>/<Title>.md`) and kept in `10 Files/Artifacts` (`folder`, was `04 Notes/Artifacts`), its `artifact_type` has `app` (a mini app), and the files map has `Artifacts` (`extensions: []`, `notes: true`, `any_file: true`): any file and notes may sit in an artifact's folder, and no extension routes there. Only the schema data changed; the kit's code is the same. Rolled with ICOR Objects 2.0.3; the other plugins get it at the next roll.
+
 ## Kit 1.15.0: clean for the directory's source and CSS scan
 
 The community directory's review of every plugin (8 Dec 2026) listed the kit's own findings in each of them: 22 `obsidianmd/prefer-create-el`, up to 16 "This assertion is unnecessary", and in `settings.css` and `vendor/ik-kit.css` CSS the directory's lint flags (`text-decoration-color`/`-thickness`, `column-gap`, `clip-path`, `:has`). Since 1.15.0 the kit carries none of them, and nothing behaves differently:

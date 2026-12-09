@@ -1,5 +1,5 @@
 {
-  "kit": "1.15.0",
+  "kit": "1.15.1",
   "from": "icor-for-life-objects/kit",
   "files": [
     "index.ts",

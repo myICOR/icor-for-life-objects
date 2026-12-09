@@ -5,10 +5,12 @@ import { addLinksTo, freePath, linkNote, journalSlugTitle, journalTypeFromLinks,
 /** What changeType and applyTypeTo need of the plugin (a test passes a small fake). */
 export type TypeHost = Pick<ObjectsPlugin, 'app' | 'store'> & { typeGuard?: { expect(path: string, type: string): void } | null };
 
-/** The folder a note of type `to` belongs in, or null when it is there already (or the type has no folder). */
+/** The folder a note of type `to` belongs in, or null when it is there already (or the type has no folder). A type made
+ *  in a work folder first (`made_in`, the artifact; 2.0.3) never moves: its folder (10 Files/Artifacts) is where the
+ *  person's AI files a finished one with its page, and moving the note alone would part it from its page. */
 export function targetFolder(plugin: TypeHost, file: TFile, to: string): string | null {
-  const folder = plugin.store.schema.types[to]?.folder;
-  if (!folder) return null;
+  const spec = plugin.store.schema.types[to], folder = spec?.folder;
+  if (!folder || spec.made_in?.trim()) return null;
   const f = normalizePath(folder);
   return file.path.startsWith(f + '/') ? null : f;
 }
