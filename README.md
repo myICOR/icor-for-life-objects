@@ -29,8 +29,8 @@ every type of note, its folder, its template, its fields, the values a field all
   written. The target takes the other's note word for word under "Merged in: <name> (<date>)", its headings one level
   down; list fields are combined, the target's own values stay, and the old name becomes one of its aliases. Every
   link follows: `[[Old]]` becomes `[[New|Old]]`, so it reads as before, and `[[Old|x]]` becomes `[[New|x]]`; path
-  forms, Markdown links, links in properties and canvas cards too. Daily notes are never changed: their links stay as
-  they are, and the preview says so. The merged object goes to the trash; Undo the last merge puts everything back.
+  forms, Markdown links, links in properties and canvas cards too, daily notes included (the preview lists them
+  with the other notes). The merged object goes to the trash; Undo the last merge puts everything back.
 - **Type badge**: every object shows its type above its title, its icon in its colour. Click it, or use Change object
   type… (command palette, the note's menu), to change it: the note moves to its type's folder and gains its fields.
   The raw `type` property is hidden in Properties (a setting shows it); typing over it opens the same change, and a
@@ -118,7 +118,7 @@ Without `_System/schema.json` it uses the schema it was built with.
   a link added to a line you turned into an object or a task (and
   `processed_into` on that day's note), a note moved to its type's folder when you change its
   type. Deleting an object moves it to the trash your Obsidian settings name. Merging one object into
-  another changes the target, every note that links to the merged one (never a daily note) and the canvases that
+  another changes the target, every note that links to the merged one (daily notes too) and the canvases that
   show it, then moves it to the trash; the plugin keeps the last merge in `merge-undo.json` in its folder for Undo.
 - **`_System/schema.json`, `_System/Templates` and the bases** in
   `11 Databases` when you add, edit or remove an object type, and the schema

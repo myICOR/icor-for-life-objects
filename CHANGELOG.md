@@ -2,6 +2,10 @@
 
 All notable changes to ICOR Objects. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.4.3] - 2026-12-11
+
+- **Merge into… updates your daily notes too** (Tom's decision, 11 Dec 2026). Links in daily notes to the object you merge now point to the one you keep, the same way as everywhere else: `[[Old]]` becomes `[[New|Old]]` and still reads "Old". They are listed in the preview with the other notes, and Undo puts them back as they were. A merge you start is your own change.
+
 ## [2.4.2] - 2026-12-11
 
 Follow-ups to objects in every editor.
