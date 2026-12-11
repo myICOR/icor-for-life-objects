@@ -2,6 +2,11 @@
 
 All notable changes to ICOR Objects. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.3.1] - 2026-12-11
+
+- Every open object hangs from a straight line under its icon, never a curve (Tom's correction to 2.3.0)
+- A task's circle keeps the task's own colour again.
+
 ## [2.3.0] - 2026-12-11
 
 Objects on the daily page, round 3: one look for every object, one column for their glyphs, and a way to open an object that sits inside a sentence.
