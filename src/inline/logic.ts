@@ -1051,12 +1051,19 @@ export function keepsLinks(text: string): boolean {
 }
 
 // What a whole line becomes when it is made a task in place. A line with links keeps its words exactly as written,
-// links and all, and the task joins it at its end ("… → [[task|task]]"), as the dialog has always marked a line
-// carried on: converting never loses a link (ICOR-60). A line without links becomes the task's pill, as before.
+// links and all: converting never loses a link (ICOR-60). 2.2.0 (daily page objects, decision 1): the whole line is
+// the task and the task hangs from it the way every other object does, `words ![[task|title]]` (the embed hidden, the
+// line drawn as one task row, its box under it), never "… → [[task|task]]" after the words. A line without links
+// becomes the task's pill, as before. `shown`: "|title" (the task's title as the Planner keeps it).
 export function taskLine(parts: LineParts, link: string, shown: string): string {
 	const bare = shown === `|${link}` ? "" : shown;
-	if (keepsLinks(parts.text)) return `${parts.indent}${parts.marker}${parts.text.replace(/[ \t]+$/, "")} → [[${link}|task]]`;
+	if (titledTask(parts)) return `${parts.indent}${parts.marker}${parts.text.replace(/[ \t]+$/, "")} ![[${link}|${shown.replace(/^\|/, "") || link}]]`;
 	return `${parts.indent}${parts.marker}[[${link}${bare}]]`;
+}
+
+// Does a line made a task keep its words as the task's line (it has links), or become the task's pill (2.2.0)?
+export function titledTask(parts: LineParts): boolean {
+	return keepsLinks(parts.text);
 }
 
 // Is a link drawn raw, its [[ ]] showing (1.17.0, ICOR-75)? Only while the editor has the focus and a selection range
@@ -1260,6 +1267,20 @@ export function indentUnits(text: string): [number, number][] {
 // Where a pill's elbow runs (1.18.0): from the centre under the pill's icon (or a task's circle) down to the top of its
 // open body, then left to the body's rule. `x`: the drop's distance from the rule; `rise`: from under the pill to the
 // body's top. Never negative (a pill at the line's very start drops straight onto the rule).
+// The mark of an object's glyph its open box hangs from (the elbow's end): the first of these that shows, a task's
+// circle first. After 2.3.0: a line with links made a task (`words ![[task|title]]`) holds its fold as an invisible
+// target out in the gutter (`.iio-row__fold--task`, as wide as the front column, left of the circle) before its circle;
+// taken in the order they stand, that target was measured, its middle left of the box, and the elbow shrank to a
+// straight rule. A plain fold (the glyph of any other line that became an object) still counts; a task's only last.
+export const ELBOW_MARKS = [":scope > .iio-check-round", ":scope > .iio-icon", ":scope > .iio-row__fold:not(.iio-row__fold--task)", ":scope > .iio-row__fold"] as const;
+export function elbowMark<T>(find: (selector: string) => T | null, width: (mark: T) => number): T | null {
+	for (const sel of ELBOW_MARKS) {
+		const m = find(sel);
+		if (m && width(m) > 0) return m;
+	}
+	return null;
+}
+
 export function elbowGeometry(mark: { left: number; width: number; bottom: number }, body: { left: number; top: number }): { x: number; rise: number } {
 	return { x: Math.max(0, Math.round(mark.left + mark.width / 2 - body.left)), rise: Math.max(0, Math.round(body.top - mark.bottom)) };
 }
@@ -1552,4 +1573,268 @@ function spanAround(line: string, at: number, k: number): { from: number; to: nu
 		if (at > m.index && at < m.index + m[0].length) return { from: m.index, to: m.index + m[0].length };
 	}
 	return null;
+}
+
+// ---- daily page objects, round 1 (2.1.0, 11 Dec 2026): one path for the keys ------------------------------------
+// ↓ and ↑ walk one path through an object, the way an outline does: its line, each property row, its body, the line
+// below; ↑ is the same path backwards and always ends on the object's own line in the note, never in a second title
+// inside the box. A folded object is stepped over like any line. Nothing folds or opens on the way.
+
+// Where the caret is, as the keys see it.
+// `line`: on a line of the note. `edge`: on the line's last row on screen (↓) or its first (↑). `open`: an open box
+// hangs under this line (its own object's, or an embedded object on the next line). `boxAbove`: the line above ends in
+// an open box (the line above's object, or an embedded object right above).
+// `row`: on property row `row` of `rows`. `body`: in the box's own words; `edge`: on its last line's last row (↓) or
+// its first line's first row (↑); `rows`: how many property rows the box has.
+export type KeyAt =
+	| { at: "line"; edge: boolean; open: boolean; boxAbove: boolean }
+	| { at: "row"; row: number; rows: number }
+	| { at: "body"; edge: boolean; rows: number };
+
+// Where the key takes the caret: `native` (the editor's own move), a property row, the start or end of the body, the
+// object's own line, the line below the box, the end of the box above.
+// `box-below`: into the open box under the line, at its top (entryStop says where that is).
+export type Stop = { to: "native" } | { to: "row"; row: number } | { to: "body"; end: boolean } | { to: "line" } | { to: "below" } | { to: "box-below" } | { to: "box-above" };
+
+export function nextStop(k: KeyAt, dir: 1 | -1): Stop {
+	if (k.at === "line") {
+		if (dir > 0) return k.open && k.edge ? { to: "box-below" } : { to: "native" };
+		return k.boxAbove && k.edge ? { to: "box-above" } : { to: "native" };
+	}
+	if (k.at === "row") {
+		if (dir > 0) return k.row < k.rows - 1 ? { to: "row", row: k.row + 1 } : { to: "body", end: false };
+		return k.row > 0 ? { to: "row", row: k.row - 1 } : { to: "line" };
+	}
+	if (!k.edge) return { to: "native" };
+	if (dir > 0) return { to: "below" };
+	return k.rows > 0 ? { to: "row", row: k.rows - 1 } : { to: "line" };
+}
+
+// Entering a box from its line: its first property row, or its first body line when it has no properties.
+export function entryStop(rows: number): Stop {
+	return rows > 0 ? { to: "row", row: 0 } : { to: "body", end: false };
+}
+
+// Is the caret on the first (↑) or last (↓) row on screen of its line? `here`: the top of the caret, `edge`: the top
+// of the line's start (↑) or end (↓); null when the line is not drawn (then it counts as the edge).
+export function onEdgeRow(here: number | null, edge: number | null): boolean {
+	if (here === null || edge === null) return true;
+	return Math.abs(here - edge) < 4;
+}
+
+// Does an open suggestion list belong to this editor, so that it owns ↑ ↓ ↵ Esc here? Our own lists (the `#` type
+// menu, the box's `@` list) are this editor's by construction. Obsidian's own suggester (`shown`: one is on the page)
+// counts only when it was opened for this editor (`owner` is `mine`); `owner` null: Obsidian says no editor's list is
+// open (the one on the page is something else's: a property field, another pane); undefined: Obsidian does not say,
+// and then the list counts only while this editor has the focus. Never because of a list anywhere else on the page.
+export function listOwnsKeys(o: { completion: boolean; typeMenu: boolean; shown: boolean; owner: unknown; mine: unknown; focused: boolean }): boolean {
+	if (o.completion || o.typeMenu) return true;
+	if (!o.shown) return false;
+	if (o.owner === undefined) return o.focused;
+	if (o.owner === null || o.mine === undefined || o.mine === null) return false;
+	return o.owner === o.mine;
+}
+
+// ↵ on an object's line, the caret empty. `wordsEnd`: where the words of a line that became an object end (before its
+// hidden embed; -1 when the line did not become one); `objects`: objects on the line; `open`: an open box hangs under
+// it. At the end of the line as it reads: open, into the box's first body line ("body"); folded, the caret first goes
+// past the hidden embed ("past-embed", then the list editor's own ↵ makes the line below), so the embed never moves
+// down with ↵. Anywhere else: the editor's own ↵ ("native").
+export function enterOnObjectLine(o: { head: number; lineTo: number; wordsEnd: number; objects: number; open: boolean }): "body" | "past-embed" | "native" {
+	const atEnd = (o.wordsEnd >= 0 && o.head >= o.wordsEnd) || (o.head === o.lineTo && o.objects > 0);
+	if (!atEnd) return "native";
+	if (o.open) return "body";
+	return o.head !== o.lineTo ? "past-embed" : "native";
+}
+
+// Backspace at the start of a list item's words (right after its marker, or its checkbox): the marker goes first (the
+// bullet editor's own Backspace), never the object above selected. `head` is the caret's place in the line.
+export function atListContentStart(text: string, head: number): boolean {
+	const m = /^[ \t]*(?:[-*+]|\d+[.)])(?=[ \t]|$)(?:[ \t]+\[[ xX]\](?=[ \t]|$))?[ \t]*/.exec(text);
+	return !!m && head === m[0].length;
+}
+
+// A conversion reads its line, waits (the Planner makes the task, the note is written), then writes the line. The
+// line is written only when it still says what was read: a name picked from the `@` list meanwhile, or a click that
+// changed it, keeps the person's line as it is (never "Priya Raman]]" left behind). `now` null: the place is gone.
+export function lineStillSame(read: string, now: string | null): boolean {
+	return now !== null && now === read;
+}
+
+// ---- 2.2.0 (daily page objects, round 2) -------------------------------------------------------------------------
+
+// 5.1: what a conversion just made, by its path, until Obsidian has read the new note: the line is drawn as the object
+// from the first frame (never the raw `![[…]]` for a moment). Kept a short while only; `known`: the metadata cache has
+// the note now (its own type counts from then on).
+export class PendingTypes {
+	private map = new Map<string, { type: string; until: number }>();
+	constructor(private keep = 10_000) {}
+	add(path: string, type: string, now: number): void {
+		this.map.set(path, { type, until: now + this.keep });
+	}
+	get(path: string, known: boolean, now: number): string | null {
+		const e = this.map.get(path);
+		if (!e) return null;
+		if (known || now > e.until) {
+			this.map.delete(path);
+			return null;
+		}
+		return e.type;
+	}
+	has(path: string, now: number): boolean {
+		const e = this.map.get(path);
+		return !!e && now <= e.until;
+	}
+}
+
+// 5.4: the light copy of a box's words before its editor is made, as the editor shows them at rest (look()): the
+// template's headings and the AI expansion (folded to its row there) left out, and no empty lines: never blank room
+// between the words of an entry made from a template. A heading of the person's reads as its words.
+export function staticLines(body: string, heads: string[] = ["Original Text", "AI Expansion"]): string[] {
+	const words = objectWords(body, heads);
+	const span = aixSection(words);
+	const kept = span ? [...words.slice(0, span.head), ...words.slice(span.end + 1)] : words;
+	return kept.filter((l) => l.trim()).map((l) => l.replace(/^#{1,6}[ \t]+/, ""));
+}
+
+// 6.4 (a): Tab on an empty line of a box with nothing written above it (the first line of a fresh box): nothing to
+// indent under, so nothing happens (never an indented empty line with a guide that says nothing). `first`: the first
+// line the box shows (0-based; the template's hidden heading is above it).
+export function tabStays(lines: readonly string[], n: number, first = 0): boolean {
+	if ((lines[n] ?? "").trim()) return false;
+	for (let i = Math.max(0, first); i < n; i++) if ((lines[i] ?? "").trim()) return false;
+	return true;
+}
+
+// 6.4 (b): Tab on a note's line right under an object's line, at the same indent as that line (never one already
+// indented under something else): the line, with its own indented lines, goes into the object. `col`: where the caret
+// is in the line. The text is taken off the object line's indent; `blank`: no words to move (an empty line or a bare
+// bullet); `col` comes back as the caret's place in the moved first line.
+export interface TabMove { from: number; to: number; text: string; blank: boolean; col: number }
+export function tabIntoObject(lines: readonly string[], n: number, objectAbove: boolean, col: number): TabMove | null {
+	if (!objectAbove || n < 1 || n >= lines.length) return null;
+	const head = lines[n] ?? "";
+	const above = lines[n - 1] ?? "";
+	const ind = /^[ \t]*/.exec(head)![0];
+	if (indentWidth(ind) !== indentWidth(splitLine(above).indent)) return null;
+	if (inCodeBlock(lines.slice(0, n))) return null;
+	const blank = !splitLine(head).text.trim();
+	const to = blank ? n : extractBlock([...lines], n).to;
+	const text = lines
+		.slice(n, to + 1)
+		.map((l) => (l.startsWith(ind) ? l.slice(ind.length) : l.trimStart()))
+		.join("\n");
+	return { from: n, to, text, blank: blank && to === n, col: Math.max(0, col - ind.length) };
+}
+
+// Where a line moved into an object goes: at the end of the person's words (writingEnd: under a journal entry's
+// "Original Text", above its AI expansion), on a line of its own. `at`: where the moved text starts in the new body.
+export function insertIntoBody(body: string, text: string): { body: string; at: number } {
+	const end = writingEnd(body);
+	const before = body.slice(0, end);
+	const after = body.slice(end);
+	const sep = !before ? "" : /^\s*#{1,6} [^\n]*$/.test(before) ? "\n\n" : "\n";
+	const rest = !after ? "\n" : after.startsWith("\n") ? after : "\n" + after;
+	return { body: before + sep + text + rest, at: before.length + sep.length };
+}
+
+// The moved text taken out of a body again (⌘Z after a Tab into an object): only where it was put and only while it
+// still reads the same; else null (the person has changed it since, so it stays: words are never lost).
+export function removeFromBody(body: string, at: number, text: string): string | null {
+	if (at < 0 || body.slice(at, at + text.length) !== text) return null;
+	const end = at + text.length;
+	if (body[end] === "\n") return body.slice(0, at) + body.slice(end + 1);
+	if (at > 0 && body[at - 1] === "\n") return body.slice(0, at - 1) + body.slice(end);
+	return body.slice(0, at) + body.slice(end);
+}
+
+// 6.4 (b), the way back: ⇧Tab at the start of a top-level line of a box (before or right after its list marker) moves
+// that line, with its indented lines, out of the object to below the object's line in the note. `first`: the first
+// line the box shows; `col`: the caret's place in the line.
+export function shiftTabOut(lines: readonly string[], n: number, col: number, first = 0): { from: number; to: number; text: string } | null {
+	if (n < Math.max(0, first) || n >= lines.length) return null;
+	const line = lines[n] ?? "";
+	if (/^[ \t]/.test(line) || /^#{1,6} /.test(line)) return null;
+	if (inCodeBlock(lines.slice(0, n))) return null;
+	const p = splitLine(line);
+	if (col !== 0 && col !== p.marker.length) return null;
+	const to = line.trim() ? extractBlock([...lines], n).to : n;
+	return { from: n, to, text: lines.slice(n, to + 1).join("\n") };
+}
+
+// The lines moved out of a box, as they go into the note below the object's line: each at the object line's indent.
+export function outOfBox(text: string, indent: string): string {
+	return text.split("\n").map((l) => (l ? indent + l : l)).join("\n");
+}
+
+// Where a moved-out block goes in the note: after the object's line and the lines indented under it (0-based line).
+export function belowObject(lines: readonly string[], n: number): number {
+	return extractBlock([...lines], n).to;
+}
+
+// ---- one look, one front column (2.3.0, daily page objects round 3) ------------------------------------------------
+
+// Where an object line's glyph goes (7.1, 7.2): after the line's indent, in place of its list marker and a task's
+// checkbox, right where its words start. `from`..`to` is the marker the glyph stands in for (empty on a plain line), so
+// the words start one front column after the indent for every type, a bullet line or not. Pure.
+export function frontRange(line: string): { from: number; to: number } {
+	const m = /^([ \t]*)((?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/.exec(line)!;
+	return { from: m[1]!.length, to: m[0].length };
+}
+
+// What a plain click on an object drawn in a note does (7.3, decision 2): ⌘ / Ctrl opens its note in a new tab; a
+// folded object opens; the glyph folds or unfolds its properties and words under the line; the words of an object
+// line (a task row, an object alone on its line) open it under the line, as before; an object inside a sentence (a
+// pill made from words, a [[mention]] of a typed note) opens a peek over the note.
+export type ObjectClick = "tab" | "open" | "toggle" | "peek";
+export function objectClick(c: { mod: boolean; glyph: boolean; line: boolean; closed?: boolean }): ObjectClick {
+	if (c.mod) return "tab";
+	if (c.closed) return "open";
+	if (c.glyph) return "toggle";
+	return c.line ? "open" : "peek";
+}
+
+// The [[link]] at a place in a line (`col`, 0-based, its brackets included), never an embed's and never one to a heading
+// or a block (those keep Obsidian's own click). Pure.
+export function wikilinkAt(line: string, col: number): { from: number; to: number; target: string; shown: string } | null {
+	const re = /(!?)\[\[([^\]|#^]+)(?:\|([^\]]*))?\]\]/g;
+	let m: RegExpExecArray | null;
+	while ((m = re.exec(line))) {
+		const from = m.index;
+		const to = from + m[0].length;
+		if (col < from || col > to) continue;
+		if (m[1]) return null;
+		const target = m[2]!.trim();
+		return target ? { from, to, target, shown: (m[3] ?? target).trim() } : null;
+	}
+	return null;
+}
+
+// Where the peek stands (7.3): under the clicked object, its left edge on the object's, inside the window with a
+// margin; above it when there is no room below and there is above. Pure (rectangles in px).
+export function peekPlace(anchor: { left: number; top: number; bottom: number }, size: { width: number; height: number }, win: { width: number; height: number }, gap = 8, margin = 16): { left: number; top: number } {
+	const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(x, Math.max(lo, hi)));
+	const left = clamp(Math.round(anchor.left), margin, win.width - size.width - margin);
+	const below = Math.round(anchor.bottom + gap);
+	const above = Math.round(anchor.top - gap - size.height);
+	if (below + size.height > win.height - margin && above >= margin) return { left, top: above };
+	return { left, top: clamp(below, margin, win.height - size.height - margin) };
+}
+
+// What a key does in the peek, before anything inside it sees it (7.3): Esc closes it, unless a list or a property's
+// field is open (Esc closes that first); ⌘↵ (Ctrl+↵ off a Mac) opens the note in a new tab. Pure.
+export function peekKey(e: { key: string; metaKey: boolean; ctrlKey: boolean }, listOpen: boolean, mac: boolean): "close" | "open" | null {
+	if (e.key === "Escape") return listOpen ? null : "close";
+	if (e.key === "Enter" && (mac ? e.metaKey : e.ctrlKey)) return "open";
+	return null;
+}
+
+// How an object made from selected words opens (2.3.0, review round): words inside a sentence (words before them on
+// their line, past its bullet or checkbox, or after them) become a pill in the sentence and open the peek, as a plain
+// click on that pill does (objectClick); whole lines, and a name that was the whole line (a pill alone on its line, an
+// object line), open in place under the line, as before. Pure.
+export function madeOpens(c: { multi: boolean; pre: string; post: string }): "peek" | "place" {
+	if (c.multi) return "place";
+	const before = c.pre.replace(/^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/, "").trim();
+	return before || c.post.trim() ? "peek" : "place";
 }

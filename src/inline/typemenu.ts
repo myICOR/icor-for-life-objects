@@ -1,14 +1,17 @@
-import { Editor, MarkdownView, TFile, getAllTags, prepareFuzzySearch } from "obsidian";
+import { App, MarkdownView, TFile, getAllTags, prepareFuzzySearch } from "obsidian";
 import { editorInfoField } from "obsidian";
-import { EditorState, Extension, Facet, Prec, StateEffect, StateField } from "@codemirror/state";
-import { completionStatus } from "@codemirror/autocomplete";
+import { EditorState, Extension, Prec, StateEffect, StateField } from "@codemirror/state";
+import { closeCompletion, completionStatus } from "@codemirror/autocomplete";
 import { Decoration, EditorView, Tooltip, TooltipView, ViewPlugin, ViewUpdate, WidgetType, keymap, showTooltip, tooltips } from "@codemirror/view";
 import type InlineObjects from "./inline";
-import { inCodeBlock, triggerAt } from "./logic";
+import { inCodeBlock, listOwnsKeys, triggerAt } from "./logic";
 import { badgeIn } from "../ui";
 import { keyHints } from "../icor-kit";
 import { plannerApi } from "./planner";
 import { inCanvas } from "./portal";
+import { menuFieldsOf, typeMenuOpen } from "./menu-state";
+import type { ConvertEditor } from "./nested";
+export { typeMenuOpen } from "./menu-state";
 
 // The type menu. Typing `#` at the end of a line with words opens it. The `#` and what follows are held by the
 // menu (shown in place, not yet in the note), so Obsidian's own tag list does not open over it: the menu offers
@@ -41,26 +44,54 @@ const openMenu = StateEffect.define<Menu>();
 const setMenu = StateEffect.define<Menu>();
 const closeMenu = StateEffect.define<null>();
 
-// Every type menu's state field in an editor, so other keys can ask whether a menu is open. 1.24.1: a facet of the
-// editor's own state, not a list kept for good: every open object's editor makes its own field, and the list held each
-// one (its editor, the note's editor around it and its view) after its note closed: a 60-object daily note opened and
-// closed kept about 200 KB, and every key asked every field ever made.
-const menuFieldsOf = Facet.define<StateField<Menu | null>>();
-
 // Is a suggester or picker open in this editor (the `#` type menu, or the `@`/link list)? While one is, it owns
 // ↑ ↓ ↵ Tab Esc, before any of Objects' own keys (↓ leaving a box at its end, arrows past a closed object) (1.18.0).
-export function pickerOpen(state: EditorState): boolean {
+// 2.1.0: only a list of THIS editor counts (listOwnsKeys): Obsidian's suggester when it was opened for this editor,
+// never a list anywhere else on the page (a property field's, another pane's), which used to take the arrows away.
+export function pickerOpen(view: EditorView): boolean {
+	const state = view.state;
 	// only a list on screen ("active"): "pending" is the @/[[ source still deciding after the last keystroke, with no
 	// list shown; counting it made ↵ right after "- first point" a plain line (1.21.0, flow qualification F01-12)
-	if (completionStatus(state) === "active") return true;
-	if (state.facet(menuFieldsOf).some((f) => !!state.field(f, false))) return true;
+	const completion = completionStatus(state) === "active";
+	const typeMenu = typeMenuOpen(state);
+	const doc = view.dom.ownerDocument;
 	// Obsidian's own suggesters (the `@` list in a note, a link list) float as a suggestion container on the page
-	return typeof activeDocument !== "undefined" && !!activeDocument.body.querySelector(":scope > .suggestion-container");
+	const shown = !!doc?.body?.querySelector(":scope > .suggestion-container");
+	const own = shown ? obsidianSuggest(view) : { owner: null, mine: null };
+	return listOwnsKeys({ completion, typeMenu, shown, owner: own.owner, mine: own.mine, focused: view.hasFocus });
+}
+
+// Obsidian's suggester that is open now (the `@` list, a link list) and the editor it was opened for, next to this
+// view's own editor. `owner` undefined: this Obsidian does not say.
+interface SuggestManager { currentSuggest?: { context?: { editor?: unknown } | null; close?: () => void } | null }
+// the app, for an open object's own editor (it has no Obsidian editor of its own to ask)
+let appRef: App | null = null;
+function suggestManager(view: EditorView): SuggestManager | undefined {
+	const info = view.state.field(editorInfoField, false);
+	const app = info?.app ?? appRef;
+	return (app?.workspace as unknown as { editorSuggest?: SuggestManager } | undefined)?.editorSuggest;
+}
+function obsidianSuggest(view: EditorView): { owner: unknown; mine: unknown } {
+	const info = view.state.field(editorInfoField, false);
+	const es = suggestManager(view);
+	if (!es || !("currentSuggest" in es)) return { owner: undefined, mine: info?.editor };
+	const cur = es.currentSuggest;
+	return { owner: cur ? cur.context?.editor ?? null : null, mine: info?.editor };
+}
+
+// The `@` list of this editor closes before the `#` menu opens (2.1.0): never both at once, so a name picked from
+// the list can never land in a line that is being made an object.
+function closeOtherLists(view: EditorView): void {
+	if (completionStatus(view.state) !== null) closeCompletion(view);
+	const es = suggestManager(view);
+	const cur = es?.currentSuggest;
+	const info = view.state.field(editorInfoField, false);
+	if (cur && info?.editor && cur.context?.editor === info.editor) cur.close?.();
 }
 
 // `context`: where a conversion happens and from which note (the daily note's editor by default; an open object's
 // own editor for `#type` inside an object).
-export type MenuContext = (view: EditorView) => { editor: Editor; file: TFile } | null;
+export type MenuContext = (view: EditorView) => { editor: ConvertEditor; file: TFile } | null;
 
 const noteContext: MenuContext = (view) => {
 	const info = view.state.field(editorInfoField, false) as MarkdownView | undefined;
@@ -69,6 +100,7 @@ const noteContext: MenuContext = (view) => {
 
 // The type menu in a note: only in the daily notes (where inline objects are drawn); elsewhere `#` stays Obsidian's tag.
 export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, global = true): Extension {
+	appRef = plugin.app;
 	const context: MenuContext = ctx ?? ((view) => {
 		const c = noteContext(view);
 		return c && plugin.inScope(c.file.path) && !inCanvas(view.state) ? c : null;
@@ -310,6 +342,7 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 			// `#` on a selection: the menu for exactly that text, never replacing it
 			const sel = view.state.selection.main;
 			if (sel.empty || !view.state.doc.sliceString(sel.from, sel.to).trim()) return false;
+			closeOtherLists(view);
 			view.dispatch({ effects: openMenu.of({ pos: sel.to, query: "", selected: 0, sel: { from: sel.from, to: sel.to } }) });
 			return true;
 		}
@@ -320,6 +353,7 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 		const above: string[] = [];
 		for (let n = 1; n < line.number; n++) above.push(view.state.doc.line(n).text);
 		if (inCodeBlock(above)) return false;
+		closeOtherLists(view);
 		view.dispatch({ effects: openMenu.of({ pos: from, query: "", selected: 0 }) });
 		return true;
 	});
@@ -353,6 +387,7 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 
 	const opener = (view: EditorView) => {
 		if (!context(view)) return false;
+		closeOtherLists(view);
 		const sel = view.state.selection.main;
 		if (!sel.empty && view.state.doc.sliceString(sel.from, sel.to).trim()) {
 			view.dispatch({ effects: openMenu.of({ pos: sel.to, query: "", selected: 0, sel: { from: sel.from, to: sel.to } }) });

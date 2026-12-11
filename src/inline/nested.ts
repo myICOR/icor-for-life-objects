@@ -1,10 +1,21 @@
-import { EditorPosition } from "obsidian";
+import type { Editor, EditorPosition } from "obsidian";
 import type { EditorView } from "@codemirror/view";
+
+// Everything the converter (convert.ts) asks of the editor a line is made an object in: the daily note's Obsidian
+// editor has all of it, and an open object's own editor (NestedEditor) must too, which the compiler now checks (after
+// 2.3.0): 2.1.0 started asking `lastLine()` (to read the line again after the wait) and the open object's editor,
+// passed on as `as unknown as Editor`, had none, so `#type` inside an open object made the note and then stopped
+// with a TypeError before writing its embed.
+export type ConvertEditor = Pick<Editor, "getValue" | "getLine" | "lastLine" | "posToOffset" | "offsetToPos" | "getRange" | "transaction">;
 
 // The few things the converter asks of an editor, answered by an open object's own editor, so `#type` works
 // inside an object too (the new object is made from the object's note).
-export class NestedEditor {
+export class NestedEditor implements ConvertEditor {
 	constructor(readonly view: EditorView) {}
+
+	lastLine(): number {
+		return this.view.state.doc.lines - 1;
+	}
 
 	getValue(): string {
 		return this.view.state.doc.toString();

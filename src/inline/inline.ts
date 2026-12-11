@@ -5,13 +5,15 @@ import { EditorView, ViewPlugin, ViewUpdate, keymap } from "@codemirror/view";
 import type ObjectsPlugin from "../main";
 import { Store } from "./store";
 import { Converter } from "./convert";
+import { LineMover } from "./move";
 import { openTypeMenu, typeMenuExtension } from "./typemenu";
-import { NestedEditor } from "./nested";
-import { ObjectRange, PortalEditor, TITLED_LINE, fold, inCanvas, mountAtLine, mountPending, parkedCheck, foldAt, objectAt, objectsExtension, refreshPortals, unfold, unfoldAt } from "./portal";
-import { bodyFoldDecision, followRename, closedKey, inlineScope, madeNamed, titleFollowsLine, titledTouched, foldTarget, mentionAt, nearestMention, dailyDate, hasField, keepLast, lineTitle, linkTarget, nameFor, sameWords, setIn, slugify, wikilinks } from "./logic";
+import { NestedEditor, type ConvertEditor } from "./nested";
+import { ObjectRange, PortalEditor, TITLED_LINE, fold, inCanvas, mountAtLine, mountPending, foldAt, objectAt, objectsExtension, refreshPortals, unfold, unfoldAt } from "./portal";
+import { PendingTypes, bodyFoldDecision, followRename, closedKey, inlineScope, madeNamed, titleFollowsLine, titledTouched, foldTarget, mentionAt, nearestMention, dailyDate, hasField, keepLast, lineTitle, linkTarget, nameFor, sameWords, setIn, slugify, wikilinks } from "./logic";
 import { today } from "./props";
 import { indentGuideExtension } from "../indent-guides";
 import type { Conversion } from "./convert";
+import { closePeek, openPeek } from "./peek";
 
 // What inline objects keep between restarts, in Objects' own data (`inlineState`):
 // made: what was made from which note; log: the last conversions (for "Turn back into text" after a restart);
@@ -32,6 +34,7 @@ export function inlineData(saved: Partial<InlineData> | null | undefined): Inlin
 export default class InlineObjects extends Component {
 	store: Store;
 	converter: Converter;
+	mover: LineMover;
 	portals: PortalEditor[] = [];
 	objectsField: { read: (s: EditorState) => ObjectRange[]; isOpen: (s: EditorState, o: { from: number }) => boolean } | null = null;
 	private views = new Set<EditorView>();
@@ -43,6 +46,7 @@ export default class InlineObjects extends Component {
 		super();
 		this.store = new Store(objects);
 		this.converter = new Converter(this);
+		this.mover = new LineMover(this);
 		this.data = inlineData(objects.options.inlineState);
 		this.converter.conversions = [...this.data.log];
 	}
@@ -85,9 +89,10 @@ export default class InlineObjects extends Component {
 					if (!kind) continue;
 					const file = u.state.field(editorInfoField, false)?.file;
 					if (file) void this.converter.check(file.path, u.view, kind);
+					// a line moved into an object with Tab follows its own undo step (2.2.0)
+					if (file) void this.mover.check(u.view, kind);
 				}
 				if (u.docChanged) this.markEditedTitles(u);
-				if (u.selectionSet || u.focusChanged) parkedCheck(u.view);
 				if (u.selectionSet || u.focusChanged || u.docChanged) this.scheduleTitles(u.view);
 				if (this.pendingPortal && this.pendingPortal.view === u.view && (u.docChanged || (u.selectionSet && u.state.selection.main.head !== this.pendingPortal.head)))
 					this.pendingPortal = null;
@@ -145,6 +150,7 @@ export default class InlineObjects extends Component {
 
 	override onunload(): void {
 		hideToast();
+		closePeek();
 		document.body.removeClass("iio-keys");
 		for (const p of [...this.portals]) p.destroy();
 		this.extensions.length = 0;
@@ -278,9 +284,21 @@ export default class InlineObjects extends Component {
 	}
 
 	// Is an object about to be entered (a conversion just made it, or the cursor is coming back to it)? Its box gets its
-	// editor at once instead of waiting to come into view.
+	// editor at once instead of waiting to come into view. 2.2.0 (5.4): a just-made object's box is live from the first
+	// frame (its properties, its look), never the static copy first.
 	wantsMount(path: string): boolean {
-		return this.returnTo?.path === path || this.pendingPortal?.path === path;
+		return this.returnTo?.path === path || this.pendingPortal?.path === path || this.pending.has(path, Date.now());
+	}
+
+	// 2.2.0 (5.1): what a conversion is about to write, by path, until Obsidian has read the new note: a line is drawn
+	// as that object from the first frame, never as the raw `![[…]]` for a moment.
+	private pending = new PendingTypes();
+	expect(path: string, typeId: string): void {
+		this.pending.add(path, typeId, Date.now());
+	}
+
+	pendingType(f: TFile): string | null {
+		return this.pending.get(f.path, !!this.app.metadataCache.getFileCache(f)?.frontmatter, Date.now());
 	}
 
 	// Where a note renamed a moment ago is now, for what was open under its old name (1.21.3, F01-28): only while no note
@@ -388,8 +406,10 @@ export default class InlineObjects extends Component {
 			// a journal entry's title is its `title` field; in a vault whose journal has none, its file's slug
 			const titled = o.typeId !== "journal" || hasField(this.store.schema, "journal", "title");
 			const slug = f.basename.replace(/^\d{4}-\d{2}-\d{2}_/, "").replace(/ \d+$/, "");
-			const was = o.typeId === "journal" ? (titled ? (typeof fmTitle === "string" ? fmTitle : "") : slug) : f.basename;
-			const changed = o.typeId === "journal" ? (titled ? !!now && now !== was : !!now && slugify(now) !== slug) : !!now && !sameWords(nameFor(o.typeId, now), was.replace(/ \d+$/, ""));
+			// a task (2.2.0, a line with links made a task): its title is the Planner's `title`, never its file name
+			const task = o.typeId === "planner-item";
+			const was = o.typeId === "journal" ? (titled ? (typeof fmTitle === "string" ? fmTitle : "") : slug) : task ? (typeof fmTitle === "string" ? fmTitle : "") : f.basename;
+			const changed = o.typeId === "journal" ? (titled ? !!now && now !== was : !!now && slugify(now) !== slug) : task ? !!now && !!was && now !== was : !!now && !sameWords(nameFor(o.typeId, now), was.replace(/ \d+$/, ""));
 			if (!changed || (o.typeId === "journal" && titled && !fmTitle)) continue; // a journal entry just made: its title is written already
 			this.renaming.add(o.path);
 			try {
@@ -449,7 +469,7 @@ export default class InlineObjects extends Component {
 		void this.saveData(this.data);
 	}
 
-	viewOf(editor: Editor): EditorView | null {
+	viewOf(editor: ConvertEditor): EditorView | null {
 		for (const v of this.views) {
 			const info = v.state.field(editorInfoField, false) as MarkdownView | undefined;
 			if (info && info.editor === editor) return v;
@@ -707,6 +727,19 @@ export default class InlineObjects extends Component {
 		this.enterPortal(view, o.path, "writing", 0, undefined, o.from);
 	}
 
+	// Open a folded mention again without entering it (the caller enters it where it wants), 2.2.0.
+	reopen(view: EditorView, o: ObjectRange): void {
+		const source = view.state.field(editorInfoField, false)?.file?.path;
+		if (!source) return;
+		this.data.closed = setIn(this.data.closed, this.closedKey(source, o.path, o.nth), false);
+		void this.saveData(this.data);
+		view.dispatch({ effects: refreshPortals.of(null) });
+	}
+
+	unfoldPill(view: EditorView, from: number): void {
+		view.dispatch({ effects: unfoldAt.of(from) });
+	}
+
 	// The AI expansion of an entry, open inside its box (1.19.0, ICOR-78): folded until the person opens it, then
 	// remembered by the entry's path
 	aixIsOpen(path: string): boolean {
@@ -734,6 +767,12 @@ export default class InlineObjects extends Component {
 		else this.openPill(view, o, "props");
 	}
 
+	// An object inside a line, clicked (2.3.0, 7.3): a peek over the note, its properties and words editable; Esc
+	// closes it and the caret goes back where it was, ⌘↵ opens the note in a new tab.
+	peek(view: EditorView, path: string, anchor: HTMLElement): void {
+		openPeek(this, view, path, anchor);
+	}
+
 	// A pill's object opens under its line, with the cursor inside it.
 	openPill(view: EditorView, o: ObjectRange, where: "writing" | "props" | "start"): void {
 		// this mention only: the same object written on another line stays as it is (1.9.5)
@@ -746,7 +785,7 @@ export default class InlineObjects extends Component {
 	entering: { view: EditorView; path: string; buffer: string; until: number; since?: number } | null = null;
 
 	// Right after converting: into the new object, on a fresh line under its words (a pill's object opens under its line).
-	enterNew(editor: Editor, path: string, pill: boolean): void {
+	enterNew(editor: ConvertEditor, path: string, pill: boolean): void {
 		if ((editor as unknown) instanceof NestedEditor) {
 			// made inside an open object: stay there, on a line under the new object, and type what was held
 			const v = (editor as unknown as NestedEditor).view;
@@ -778,6 +817,35 @@ export default class InlineObjects extends Component {
 		if (pill) view.dispatch({ effects: unfold.of(path) });
 		this.refresh();
 		this.enterPortal(view, path, "newline", 0, undefined, view.state.selection.main.head);
+	}
+
+	// 2.3.0 (review round): an object made from words inside a sentence opens the peek over the note, as a plain click on
+	// its pill does, never its box under the line: the caret goes into its words, and the keys typed meanwhile land
+	// there. Esc closes it and the caret is back at the end of the sentence's line.
+	peekNew(editor: ConvertEditor, path: string, typeId: string, tries = 0): void {
+		const view = (editor as unknown) instanceof NestedEditor ? (editor as unknown as NestedEditor).view : this.viewOf(editor);
+		if (!view || !view.dom.isConnected) return void this.releaseKeys();
+		if (this.entering && this.entering.view === view) this.entering = { ...this.entering, path, until: Date.now() + 2500 };
+		// the new pill, drawn a frame later: the one of this object nearest the caret, in this editor (not a box inside it)
+		const head = view.state.selection.main.head;
+		let anchor: HTMLElement | null = null;
+		let best = Infinity;
+		for (const el of Array.from(view.contentDOM.querySelectorAll<HTMLElement>(".iio-pill[data-path]"))) {
+			if (el.dataset.path !== path || el.closest(".cm-editor") !== view.dom) continue;
+			let d = Infinity;
+			try {
+				d = Math.abs(view.posAtDOM(el) - head);
+			} catch {
+				// not in this view's text
+			}
+			if (d < best) [best, anchor] = [d, el];
+		}
+		if (!anchor && tries < 10) return void window.setTimeout(() => this.peekNew(editor, path, typeId, tries + 1), 30);
+		const caret = view.coordsAtPos(head);
+		const at = anchor ?? (caret ? { left: caret.left, top: caret.top, bottom: caret.bottom } : null);
+		const peek = at ? openPeek(this, view, path, at, typeId) : null;
+		if (peek) this.landEntering(peek.box);
+		else this.releaseKeys();
 	}
 
 	// A conversion starts: hold the keys from now on (the object's name is not known yet).
@@ -831,7 +899,7 @@ export default class InlineObjects extends Component {
 	}
 
 	// `near`: a place on the line of the mention whose body to enter (the same object may be open twice)
-	enterPortal(view: EditorView, notePath: string, where: "start" | "end" | "writing" | "props" | "newline", tries = 0, pos?: number, near?: number): void {
+	enterPortal(view: EditorView, notePath: string, where: "top" | "start" | "end" | "writing" | "props" | "newline", tries = 0, pos?: number, near?: number): void {
 		let p = this.portalOf(view, notePath, near);
 		// a box still waiting for its editor (off screen until now): made now, so the cursor can go in (1.21.0)
 		if (!p && mountPending(view, notePath)) p = this.portalOf(view, notePath, near);

@@ -1,6 +1,6 @@
 import { firstN, lettersHold, typoNotes } from "../vault-index";
 import { foldName } from "../core";
-import { Editor, Notice, Platform, Scope, TFile, editorInfoField, editorLivePreviewField, setIcon } from "obsidian";
+import { Notice, Platform, Scope, TFile, editorInfoField, editorLivePreviewField, setIcon } from "obsidian";
 import { Annotation, EditorSelection, EditorState, Extension, Facet, Prec, RangeSetBuilder, StateEffect, StateField, Text, Transaction } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, KeyBinding, ViewPlugin, ViewUpdate, WidgetType, keymap, placeholder, tooltips } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
@@ -15,8 +15,8 @@ import { indentGuideExtension } from "../indent-guides";
 import { dayLabel, isLate } from "../daylabel";
 import { keyHints, statusGlyph } from "../icor-kit";
 import { avatarInto } from "../ui";
-import { IMAGE_OR_DAY, aixExcerpt, aixSection, nestKey, nestPath, nestVerdict, objectWords } from "./logic";
-import { aloneOnLine, elbowGeometry, titledEmbedAt, titledBefore, toggleEmphasis, markerRevealed, listContinue, linkRevealed, foldMention, nearestMention, remapOpen, unfoldMention, basename, dateMention, matchFolded, matchWords, mentionOpen, pillDay, wikilinks, sameButBlankLines, displayName, formatDate, linkFieldFor, splitNote, withBody, wordsChanged, writingEnd } from "./logic";
+import { type Stop, IMAGE_OR_DAY, belowObject, frontRange, objectClick, outOfBox, shiftTabOut, splitLine, staticLines, tabIntoObject, tabStays, wikilinkAt, aixExcerpt, aixSection, atListContentStart, enterOnObjectLine, entryStop, nestKey, nestPath, nestVerdict, nextStop, onEdgeRow } from "./logic";
+import { aloneOnLine, elbowGeometry, elbowMark, titledEmbedAt, titledBefore, toggleEmphasis, markerRevealed, listContinue, linkRevealed, foldMention, nearestMention, remapOpen, unfoldMention, basename, dateMention, matchFolded, matchWords, mentionOpen, pillDay, wikilinks, sameButBlankLines, displayName, formatDate, linkFieldFor, splitNote, withBody, wordsChanged, writingEnd } from "./logic";
 
 export const refreshPortals = StateEffect.define<null>();
 // a pill's object, opened under its line (and folded away again)
@@ -61,23 +61,22 @@ export const pillElbows = ViewPlugin.fromClass(
 				read: (v) => {
 					const out: { wrap: HTMLElement; x: number; rise: number }[] = [];
 					for (const slot of Array.from(v.contentDOM.querySelectorAll<HTMLElement>(':scope > .iio-portal-slot[data-unfolded="1"]'))) {
-						const wrap = slot.querySelector<HTMLElement>(":scope > .iio-portal:not(.is-titled)");
+						// 2.3.0 (4.1, one look): every open object, a line that became one too, hangs from its glyph with the
+						// same rule and elbow a task has, never a rule alone
+						const wrap = slot.querySelector<HTMLElement>(":scope > .iio-portal");
 						const line = slot.previousElementSibling as HTMLElement | null;
 						if (!wrap || !line || !line.matches(".cm-line")) continue;
 						const path = wrap.dataset.path || "";
-						const pills = Array.from(line.querySelectorAll<HTMLElement>(".iio-pill.is-open"));
+						// a line that became an object: its glyph in the line's front column (7.2)
+						const front = wrap.matches(".is-titled") ? line.querySelector<HTMLElement>(".iio-front") : null;
+						const pills = front ? [front] : Array.from(line.querySelectorAll<HTMLElement>(".iio-pill.is-open"));
 						const pill = pills.find((x) => x.dataset.path === path && (!wrap.dataset.key || x.dataset.key === wrap.dataset.key)) ?? pills.find((x) => x.dataset.path === path) ?? pills[0];
 						if (!pill) continue;
-						// a line that became an object inside a body: its words are the title, its glyph sits at the line's end;
-						// its body hangs straight under the line (the rule only), never an elbow across the line (1.21.0)
-						if (pill.matches(".iio-npill--tag")) {
-							out.push({ wrap, x: -1, rise: 0 });
-							continue;
-						}
 						// the mark that shows: a task row's circle hides the icon (display: none, a 0×0 box), so the first
 						// child alone measured the elbow from the page's corner, a rule up through the words above (1.21.0)
-						const marks = Array.from(pill.querySelectorAll<HTMLElement>(":scope > .iio-check-round, :scope > .iio-icon"));
-						const mark = marks.find((x) => x.getBoundingClientRect().width > 0) ?? pill;
+						// after 2.3.0: by kind, the circle first (elbowMark), never in the order they stand: a titled task's
+						// fold is an invisible target in the gutter before its circle, and gave a straight rule
+						const mark = elbowMark((sel) => pill.querySelector<HTMLElement>(sel), (x) => x.getBoundingClientRect().width) ?? pill;
 						const m = mark.getBoundingClientRect();
 						if (!m.width && !m.height) continue;
 						const w = wrap.getBoundingClientRect();
@@ -120,16 +119,21 @@ export function objectsExtension(plugin: InlineObjects): Extension {
 	let unsure = false;
 	const typed = (f: TFile | null): string | null => {
 		if (!f) return null;
-		const t = plugin.store.typeOf(f);
+		// 2.2.0 (5.1): a note a conversion is writing this very moment is that object from the first frame (never the raw
+		// `![[…]]` for a moment); once Obsidian has read it, its own type counts, and its "changed" reads every line again
+		const t = plugin.store.typeOf(f) ?? plugin.pendingType(f);
 		if (!t && f.extension === "md" && !plugin.app.metadataCache.getFileCache(f)) unsure = true;
 		return t;
 	};
+	// a task's note (ICOR Planner's), typed or not yet
+	const typedOrTask = (f: TFile | null): string | null => (f ? typed(f) ?? (f.path.startsWith("07 Planner/") ? "planner-item" : null) : null);
 	const scanLine = (text: string, from: string): Part[] => {
 		const parts: Part[] = [];
 		const tl = TITLED_LINE.exec(text);
 		if (tl && !tl[2]!.includes("![[")) {
 			const f = plugin.store.resolve(tl[4]!.trim(), from);
-			const t = typed(f);
+			// 2.2.0: a task hangs from a line with links the way every object does (`words ![[task|title]]`)
+			const t = typedOrTask(f);
 			if (f && t && f.path !== from) parts.push({ kind: "titled", rel: text.lastIndexOf(tl[3]!), len: tl[3]!.length, path: f.path, typeId: t, text: tl[3]! });
 		}
 		// 2.0.1: the same line with words written on after its embed ("Steve Huynh ![[Steve Huynh]] posted…") is still
@@ -157,7 +161,7 @@ export function objectsExtension(plugin: InlineObjects): Extension {
 		while ((m = LINK.exec(text))) {
 			if (m[1]) continue;
 			const f = plugin.store.resolve(m[2]!.trim(), from);
-			const t = f ? typed(f) ?? (f.path.startsWith("07 Planner/") ? "planner-item" : null) : null;
+			const t = typedOrTask(f);
 			if (!f || !t) continue;
 			// a pill for an object made from this note, or one standing alone on its line; other links stay links
 			if (!plugin.madeFrom(f, from) && !aloneOnLine(text, m.index, m.index + m[0].length)) continue;
@@ -220,8 +224,19 @@ export function objectsExtension(plugin: InlineObjects): Extension {
 				// the fold arrow (left) and the type (right end of the row) are drawn beside the line, not in it
 				const sp = o.from > ln.from && /[ \t]/.test(doc.sliceString(o.from - 1, o.from)) ? 1 : 0;
 				decos.push({ from: o.from - sp, to: o.to, d: Decoration.replace({}) });
-				decos.push({ from: ln.from, to: ln.from, d: Decoration.widget({ widget: new TagWidget(plugin, o.path, o.typeId, open, selected), side: -1 }) });
-				decos.push({ from: ln.from, to: ln.from, d: Decoration.line({ attributes: { class: "iio-titled" + (open ? " is-open" : ""), style: `--iio-type: ${plugin.store.color(o.typeId)}; --iio-left: ${leftOf.get(o.path) || 0}px`, "data-path": o.path } }) });
+				// 2.3.0 (7.1, 7.2): the type's glyph in one front column at the line's start, inside the text column: in place
+				// of a list marker (and a task's checkbox), or right after the indent; the words start one column later.
+				// 2.2.0 (decision 1): a task made from a line with links is one task row: its glyph is its circle (a click ticks
+				// it in ICOR Planner), its day at the row's end, the same fold as a task's pill row. One circle only: the
+				// glyph's, in the front column (no second circle widget at the words' start).
+				const task = o.typeId === "planner-item" ? { done: taskDone(plugin, o.path), day: taskDay(plugin, o.path, base), late: taskLate(plugin, o.path) } : null;
+				const fr = frontRange(ln.text);
+				const tag = new TagWidget(plugin, o.path, o.typeId, open, selected, task);
+				if (fr.to > fr.from) decos.push({ from: ln.from + fr.from, to: ln.from + fr.to, d: Decoration.replace({ widget: tag }) });
+				else decos.push({ from: ln.from + fr.from, to: ln.from + fr.from, d: Decoration.widget({ widget: tag, side: -1 }) });
+				if (task?.day) decos.push({ from: ln.to, to: ln.to, d: Decoration.widget({ widget: new TaskDayWidget(task.day, task.late), side: 1 }) });
+				const rowCls = task ? " iio-taskrow iio-titled-task" + (task.done ? " is-done" : "") : "";
+				decos.push({ from: ln.from, to: ln.from, d: Decoration.line({ attributes: { class: "iio-titled iio-front-line" + rowCls + (open ? " is-open" : ""), style: `--iio-type: ${plugin.store.color(o.typeId)}; --iio-glyph: ${plugin.store.glyph(o.typeId)}; --iio-left: ${leftOf.get(o.path) || 0}px`, "data-path": o.path } }) });
 				if (open) decos.push({ from: ln.to, to: ln.to, d: Decoration.widget({ widget: new PortalWidget(plugin, o.path, o.typeId, false, true, "", true, true, lineIndent(ln.text)), block: true, side: 1 }) });
 				continue;
 			}
@@ -235,7 +250,14 @@ export function objectsExtension(plugin: InlineObjects): Extension {
 				const taskRow = o.typeId === "planner-item" && aloneOnLine(ln.text, o.from - ln.from, o.to - ln.from);
 				const pill = new PillWidget(plugin, o.path, o.typeId, alias || "", selected, open.includes(o.from), !!o.closed).withDay(base).nearCaret(!!o.closed && caretHere).asRow(taskRow);
 				// a task alone on its line is a task row: a round checkbox before it, its day at the row's right end
-				if (taskRow) decos.push({ from: ln.from, to: ln.from, d: Decoration.line({ class: "iio-taskrow" }) });
+				if (taskRow) {
+					decos.push({ from: ln.from, to: ln.from, d: Decoration.line({ class: "iio-taskrow" }) });
+					// 2.3.0 (7.2): its circle is its glyph in the front column, in place of a bullet or a checkbox
+					const fr = frontRange(ln.text);
+					if (fr.to > fr.from && !o.closed) decos.push({ from: ln.from + fr.from, to: ln.from + fr.to, d: Decoration.replace({}) });
+				}
+				// 2.3.0 (7.2): any other object alone on its line is an object line too: its glyph in the front column
+				else if (aloneOnLine(ln.text, o.from - ln.from, o.to - ln.from)) decos.push({ from: ln.from, to: ln.from, d: Decoration.line({ class: "iio-objrow" }) });
 				if (o.closed && !(sel.head >= ln.from && sel.head <= ln.to)) {
 					// a closed object, the cursor elsewhere: its line is one row with just the tag (Obsidian's own
 					// embed never draws there)
@@ -338,6 +360,14 @@ export function objectsExtension(plugin: InlineObjects): Extension {
 								dom = ((at.node.nodeType === 1 ? at.node : at.node.parentElement) as HTMLElement | null)?.closest(".cm-line") as HTMLElement | null;
 							} catch {
 								dom = null;
+							}
+							// 2.3.0 (7.2): the box hangs from the glyph in the line's front column, wherever the line starts
+							const front = dom?.querySelector<HTMLElement>(":scope .iio-front");
+							if (dom && front) {
+								const next = dom.nextElementSibling as HTMLElement | null;
+								const x = Math.max(0, Math.round(front.getBoundingClientRect().left - dom.getBoundingClientRect().left));
+								out.push({ line: dom, slot: next && next.matches(".iio-portal-slot") ? next : null, x });
+								continue;
 							}
 							const c = v.coordsAtPos(ln.from + marker, 1);
 							if (!dom || !c) continue;
@@ -497,7 +527,68 @@ export function objectsExtension(plugin: InlineObjects): Extension {
 		},
 		{ decorations: (v) => v.decorations },
 	);
-	return [landingKeys(), Prec.highest(field), Prec.highest(missing), titleState, lpWatch, noPreview, align, pillElbows, Prec.highest(hold), Prec.high(titledInput), Prec.highest(holdBreak), Prec.highest(holdKeys), Prec.highest(keymap.of(outerKeys(plugin)))];
+	// 2.3.0 (7.3, decision 2): a plain click on a [[mention]] of a typed note in the daily note opens a peek over the
+	// note, as a click on a pill does; the caret stays where it was. ⌘-click (a new tab), a link to a heading or a block,
+	// and a link to a note that is no object keep Obsidian's own click. Caught before Obsidian's editor sees the press.
+	const mentionPeek = ViewPlugin.fromClass(
+		class {
+			private armed: HTMLElement | null = null;
+			constructor(readonly view: EditorView) {
+				view.dom.addEventListener("mousedown", this.down, true);
+				view.dom.addEventListener("mouseup", this.stop, true);
+				view.dom.addEventListener("click", this.click, true);
+			}
+			// the link under a plain press, when it is a mention of an object; else null (Obsidian's own click)
+			private target(e: MouseEvent): { el: HTMLElement; path: string } | null {
+				if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return null;
+				const el = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(".cm-hmd-internal-link");
+				if (!el || el.closest(".iio-pill, .iio-portal-slot")) return null;
+				const s = this.view.state;
+				const from = s.field(editorInfoField, false)?.file?.path;
+				if (!from || !s.field(editorLivePreviewField, false) || !plugin.inScope(from) || inCanvas(s)) return null;
+				let pos: number;
+				try {
+					pos = this.view.posAtDOM(el, 0);
+				} catch {
+					return null;
+				}
+				const line = s.doc.lineAt(pos);
+				const link = wikilinkAt(line.text, pos - line.from);
+				if (!link) return null;
+				const f = plugin.store.resolve(link.target, from);
+				if (!f || f.path === from || !(plugin.store.typeOf(f) || f.path.startsWith("07 Planner/"))) return null;
+				return { el, path: f.path };
+			}
+			private down = (e: MouseEvent) => {
+				const t = this.target(e);
+				this.armed = t ? t.el : null;
+				if (!t) return;
+				// the caret stays where it was: the press never reaches the editor
+				e.preventDefault();
+				e.stopPropagation();
+			};
+			private stop = (e: MouseEvent) => {
+				if (!this.armed) return;
+				e.preventDefault();
+				e.stopPropagation();
+			};
+			private click = (e: MouseEvent) => {
+				const was = this.armed;
+				this.armed = null;
+				if (!was) return;
+				e.preventDefault();
+				e.stopPropagation();
+				const t = this.target(e);
+				if (t) plugin.peek(this.view, t.path, t.el);
+			};
+			destroy() {
+				this.view.dom.removeEventListener("mousedown", this.down, true);
+				this.view.dom.removeEventListener("mouseup", this.stop, true);
+				this.view.dom.removeEventListener("click", this.click, true);
+			}
+		},
+	);
+	return [landingKeys(), Prec.highest(field), Prec.highest(missing), titleState, lpWatch, noPreview, align, pillElbows, mentionPeek, Prec.highest(hold), Prec.high(titledInput), Prec.highest(holdBreak), Prec.highest(holdKeys), Prec.highest(keymap.of(outerKeys(plugin))), boxFocusField];
 }
 
 // A line that became an object, with the cursor after its title's words (on or after the tag): where the words end.
@@ -552,45 +643,64 @@ function justBelow(doc: Text, o: ObjectRange, head: number): boolean {
 }
 
 function outerKeys(plugin: InlineObjects): KeyBinding[] {
+	// The open object hanging under line `n` (its line became the object, or a pill on it is open): null when none.
+	const openOn = (view: EditorView, objs: ObjectRange[], n: number): ObjectRange | null => {
+		if (n < 1 || n > view.state.doc.lines) return null;
+		const ln = view.state.doc.line(n);
+		return objs.find((o) => !o.portal && o.from >= ln.from && o.to <= ln.to && (o.titled ? !o.closed : plugin.objectsField!.isOpen(view.state, o))) ?? null;
+	};
+	// An embedded object that is the whole of line `n` (its box is the line): its box, or null.
+	const embedOn = (view: EditorView, n: number): PortalEditor | null => {
+		if (n < 1 || n > view.state.doc.lines) return null;
+		const portal = plugin.portalAtLine(view, n);
+		return portal && !portal.unfolded ? portal : null;
+	};
+	// 2.1.0 (daily page objects, round 1): one path for ↑ and ↓ (nextStop). ↓ from an object's line goes into its open
+	// box when the caret is on the line's last row on screen, whether or not the note has a line below it; ↑ from the
+	// line under a box goes into the box's last line. A folded object is a line like any other. Arrows never unfold.
 	const step = (dir: 1 | -1) => (view: EditorView): boolean => {
-		if (pickerOpen(view.state)) return false; // an open list owns the arrows
+		if (pickerOpen(view)) return false; // an open list owns the arrows
 		const sel = view.state.selection.main;
 		if (!sel.empty) return false;
 		const doc = view.state.doc;
 		const line = doc.lineAt(sel.head);
 		const objs = plugin.objectsField ? plugin.objectsField.read(view.state) : [];
-		// a pill's object opened under this line: ↓ goes into it
-		if (dir > 0) {
-			const pills = objs.filter((o) => !o.portal && o.from >= line.from && o.to <= line.to);
-			const open = pills.find((o) => (o.titled ? !o.closed : plugin.objectsField!.isOpen(view.state, o)));
-			if (open && view.moveVertically(sel, true).head > line.to - 0 && doc.lineAt(view.moveVertically(sel, true).head).number !== line.number) {
-				plugin.enterPortal(view, open.path, "start", 0, undefined, open.from);
-				return true;
-			}
-			// arrows never unfold (1.9.2): ↓ on a closed object's line, or at the end of a line with a pill, moves on
-			// to the next line as anywhere in Obsidian; an object opens with ⌘., a click, or ↵ on its selected tag
+		// the caret waits on the line drawn past the note's last line (or before its first): it is below (above) the
+		// object of that line, so ↑ (↓) goes into that object's box; the other way there is nothing more
+		const landing = view.state.field(landingField, false);
+		if (landing) {
+			if (landing.before === dir < 0) return true;
+			const n = doc.lineAt(landing.pos).number;
+			const o = landing.before ? null : openOn(view, objs, n);
+			const box = o ? null : embedOn(view, n);
+			if (o) plugin.enterPortal(view, o.path, "end", 0, undefined, o.from);
+			else if (box) box.focusAt(landing.before ? "top" : "end");
+			else view.dispatch({ effects: setLanding.of(null) });
+			return true;
 		}
-		const moved = view.moveVertically(sel, dir > 0);
-		if (doc.lineAt(moved.head).number === line.number && moved.head !== sel.head) return false;
-		const n = line.number + dir;
-		if (n < 1 || n > doc.lines) return false;
-		// the line above may carry an unfolded object under it
-		if (dir < 0) {
-			const above = doc.line(n);
-			const open = objs.find((o) => !o.portal && o.from >= above.from && o.to <= above.to && (o.titled ? !o.closed : plugin.objectsField!.isOpen(view.state, o)));
-			if (open) {
-				plugin.enterPortal(view, open.path, "end", 0, undefined, open.from);
-				return true;
-			}
+		const here = view.coordsAtPos(sel.head, dir > 0 ? -1 : 1);
+		const end = view.coordsAtPos(dir > 0 ? line.to : line.from, dir > 0 ? -1 : 1);
+		const edge = onEdgeRow(here ? here.top : null, end ? end.top : null);
+		const below = dir > 0 ? openOn(view, objs, line.number) : null;
+		const embedBelow = dir > 0 && !below ? embedOn(view, line.number + 1) : null;
+		const above = dir < 0 ? openOn(view, objs, line.number - 1) : null;
+		const embedAbove = dir < 0 && !above ? embedOn(view, line.number - 1) : null;
+		const stop = nextStop({ at: "line", edge, open: !!(below || embedBelow), boxAbove: !!(above || embedAbove) }, dir);
+		if (stop.to === "box-below") {
+			if (below) plugin.enterPortal(view, below.path, "top", 0, undefined, below.from);
+			else embedBelow!.focusAt("top");
+			return true;
 		}
-		const portal = plugin.portalAtLine(view, n);
-		if (!portal || portal.unfolded) return false;
-		portal.focusAt(dir > 0 ? "start" : "end");
-		return true;
+		if (stop.to === "box-above") {
+			if (above) plugin.enterPortal(view, above.path, "end", 0, undefined, above.from);
+			else embedAbove!.focusAt("end");
+			return true;
+		}
+		return false;
 	};
 	// Backspace once selects the object before the cursor, twice deletes it
 	const backspace = (view: EditorView): boolean => {
-		if (pickerOpen(view.state)) return false;
+		if (pickerOpen(view)) return false;
 		const objs = plugin.objectsField ? plugin.objectsField.read(view.state) : [];
 		const sel = view.state.selection.main;
 		const doc = view.state.doc;
@@ -615,6 +725,10 @@ function outerKeys(plugin: InlineObjects): KeyBinding[] {
 			}
 		}
 		if (!sel.empty) return false;
+		// 2.1.0: at the start of a list item's words the bullet goes first (the bullet editor's own Backspace: ICOR
+		// Outliner's or Obsidian's), never the object above selected; on the bare line that is left, it does
+		const here = doc.lineAt(sel.head);
+		if (atListContentStart(here.text, sel.head - here.from)) return false;
 		for (const o of objs) {
 			if (o.portal ? justBelow(doc, o, sel.head) : sel.head === o.to || (!!o.closed && justBelow(doc, o, sel.head))) {
 				view.dispatch({ selection: { anchor: o.from, head: o.to } });
@@ -623,20 +737,69 @@ function outerKeys(plugin: InlineObjects): KeyBinding[] {
 		}
 		return false;
 	};
-	// ↵ on a pill (the cursor right before or after it, or the pill selected) opens it here
+	// ↵ on a pill (the pill selected) opens it here. 2.1.0: ↵ at the end of an object's line: open, into its first body
+	// line; folded, a new line below the object as anywhere in a list (the list editor's own ↵: ICOR Outliner's or
+	// Obsidian's, the marker carried on), with the caret first put past the hidden embed of a line that became an
+	// object, so the embed stays on its own line (↵ at the end of the words used to carry the embed down with it)
 	const enter = (view: EditorView): boolean => {
-		if (pickerOpen(view.state)) return false;
+		if (pickerOpen(view)) return false;
 		const objs = plugin.objectsField ? plugin.objectsField.read(view.state) : [];
 		const sel = view.state.selection.main;
-		// a pill selected, or the cursor right before it (or after it, with words still following): at the end of a
-		// line ↵ makes a new line, as anywhere else when writing; a closed object's row opens
-		const end = view.state.doc.lineAt(sel.head).to;
-		// only a selected tag opens with ↵ (Backspace selects one); next to a tag ↵ is a new line, as in Obsidian
-		void end;
 		const o = objs.find((x) => !x.portal && sel.from === x.from && sel.to === x.to && !sel.empty);
+		if (o) {
+			if (o.closed) plugin.openClosed(view, o);
+			else plugin.openPill(view, o, "writing");
+			return true;
+		}
+		if (!sel.empty) return false;
+		const doc = view.state.doc;
+		const line = doc.lineAt(sel.head);
+		const onLine = objs.filter((x) => !x.portal && x.from >= line.from && x.to <= line.to);
+		const t = onLine.find((x) => x.titled && !doc.sliceString(x.to, line.to).trim());
+		const wordsEnd = t ? (t.from > line.from && /[ \t]/.test(doc.sliceString(t.from - 1, t.from)) ? t.from - 1 : t.from) : -1;
+		const open = openOn(view, objs, line.number);
+		const act = enterOnObjectLine({ head: sel.head, lineTo: line.to, wordsEnd, objects: onLine.length, open: !!open });
+		if (act === "body" && open) {
+			plugin.enterPortal(view, open.path, "start", 0, undefined, open.from);
+			return true;
+		}
+		if (act === "past-embed") view.dispatch({ selection: { anchor: line.to } });
+		return false;
+	};
+	// 2.2.0 (6.4): the object on line `n` whose box a line below it can go into: a line that became an object, an
+	// embedded object, a folded one, or a task alone on its line. Null when the line holds none.
+	const objectLine = (view: EditorView, objs: ObjectRange[], n: number): ObjectRange | null => {
+		if (n < 1 || n > view.state.doc.lines) return null;
+		const ln = view.state.doc.line(n);
+		return objs.find((o) => o.from >= ln.from && o.to <= ln.to && (!!o.titled || o.portal || !!o.closed || (o.typeId === "planner-item" && aloneOnLine(ln.text, o.from - ln.from, o.to - ln.from)))) ?? null;
+	};
+	// 2.2.0 (6.4): Tab anywhere on a line right under an object's line, at that line's indent: the line (with its own
+	// indented lines) goes into the object, at the end of its words; the box opens with the caret on it there (⌘Z takes
+	// it back, ⇧Tab at the start of the line in the box moves it out again). Anywhere else Tab stays the list editor's
+	// (ICOR Outliner's or Obsidian's): `- a` then Tab on `- b` under it indents as before when `- a` is no object.
+	const tab = (view: EditorView): boolean => {
+		if (pickerOpen(view) || inCanvas(view.state)) return false;
+		const sel = view.state.selection.main;
+		if (!sel.empty || !view.state.field(editorInfoField, false)?.file) return false;
+		const doc = view.state.doc;
+		const objs = plugin.objectsField ? plugin.objectsField.read(view.state) : [];
+		// the caret waits on the line drawn past the note's last line, under an object: an empty line under it, so the
+		// box opens on a fresh line (never Obsidian's Tab, which would indent the object's own line)
+		const landing = view.state.field(landingField, false);
+		if (landing) {
+			if (landing.before) return false;
+			const below = objectLine(view, objs, doc.lineAt(landing.pos).number);
+			if (!below) return false;
+			view.dispatch({ effects: setLanding.of(null) });
+			plugin.mover.open(view, below);
+			return true;
+		}
+		const line = doc.lineAt(sel.head);
+		const o = objectLine(view, objs, line.number - 1);
 		if (!o) return false;
-		if (o.closed) plugin.openClosed(view, o);
-		else plugin.openPill(view, o, "writing");
+		const plan = tabIntoObject(doc.toString().split("\n"), line.number - 1, true, sel.head - line.from);
+		if (!plan) return false;
+		void plugin.mover.into(view, o, plan);
 		return true;
 	};
 	return [
@@ -644,6 +807,7 @@ function outerKeys(plugin: InlineObjects): KeyBinding[] {
 		{ key: "ArrowUp", run: step(-1) },
 		{ key: "Backspace", run: backspace },
 		{ key: "Enter", run: enter },
+		{ key: "Tab", run: tab },
 	];
 }
 
@@ -782,30 +946,35 @@ function foldKeys(fold: HTMLElement, toggle: () => void): void {
 	});
 }
 
-// The small type tag at the end of a line that became an object: its icon and type word, muted; a fold mark says
-// whether its body is open. A click opens or closes it; a right-click offers what can be done with it.
+// The glyph of a line that became an object (2.3.0, 7.1 / 7.2: one front column): the type's icon in a fixed-width
+// column at the line's start, inside the text column, never in the gutter and never after the words; a task's is its
+// circle (checkable). The glyph folds and unfolds the object (⌘-click opens its note in a new tab); a right-click offers
+// what can be done with it. The type word that stood at the row's right end is gone: the glyph says the type, and its
+// tooltip (aria-label) names it (INKLINERL: one fact in one place).
 class TagWidget extends WidgetType {
-	constructor(private plugin: InlineObjects, readonly path: string, private typeId: string, private open: boolean, private selected: boolean) {
+	// `task` (2.2.0): a task made from a line with links: its glyph is its circle, ticked or not (its day is drawn at the
+	// row's end by TaskDayWidget)
+	constructor(private plugin: InlineObjects, readonly path: string, private typeId: string, private open: boolean, private selected: boolean, private task: { done: boolean; day: string; late: boolean } | null = null) {
 		super();
 	}
 	override eq(o: TagWidget): boolean {
-		return o.path === this.path && o.typeId === this.typeId && o.open === this.open && o.selected === this.selected;
+		const a = this.task;
+		const b = o.task;
+		return o.path === this.path && o.typeId === this.typeId && o.open === this.open && o.selected === this.selected && (a === b || (!!a && !!b && a.done === b.done && a.day === b.day && a.late === b.late));
 	}
 	override ignoreEvent(): boolean {
 		return true;
 	}
 	toDOM(view: EditorView): HTMLElement {
 		const p = this.plugin;
-		// one holder at the line's start; its two parts sit outside the words: the fold arrow in the left margin, the
-		// type at the right end of the row
 		const holder = createSpan();
-		holder.className = "iio-row" + (this.open ? " is-open" : " is-closed") + (this.selected ? " is-selected" : "");
+		holder.className = "iio-row iio-front" + (this.open ? " is-open" : " is-closed") + (this.selected ? " is-selected" : "");
+		holder.dataset.path = this.path;
 		holder.style.setProperty("--iio-type", p.store.color(this.typeId));
-		// the fold toggle: the object's type icon (1.18.0), dim while folded
-		const label = p.store.label(this.typeId) || "";
-		const fold = holder.createSpan({ cls: "iio-row__fold", attr: { role: "button", tabindex: "-1" } });
+		holder.style.setProperty("--iio-glyph", p.store.glyph(this.typeId));
+		const label = p.store.label(this.typeId) || (this.typeId === "planner-item" ? "Task" : "");
 		const own = p.app.vault.getAbstractFileByPath(this.path);
-		foldGlyph(p, this.typeId, fold, this.open, label, own instanceof TFile ? own : null);
+		const file = own instanceof TFile ? own : null;
 		// this line's mention (the same object may be written on another line too)
 		const toggle = () => {
 			const pos = posOf(view, holder);
@@ -813,44 +982,60 @@ class TagWidget extends WidgetType {
 			const o = p.mentionAt(view, this.path, pos);
 			if (o) p.openClosed(view, o);
 		};
-		fold.addEventListener("mousedown", (e) => {
-			if (e.button !== 0) return;
-			e.preventDefault();
-			e.stopPropagation();
-			toggle();
-		});
+		const press = (el: HTMLElement, act: () => void) =>
+			el.addEventListener("mousedown", (e) => {
+				if (e.button !== 0) return;
+				e.preventDefault();
+				e.stopPropagation();
+				if (e.metaKey || e.ctrlKey) return void p.app.workspace.openLinkText(this.path, "", "tab");
+				act();
+			});
+		// the fold toggle: the type's icon; a task's sits in the gutter as an invisible target (its circle is its glyph)
+		const fold = holder.createSpan({ cls: "iio-row__fold" + (this.typeId === "planner-item" ? " iio-row__fold--task" : ""), attr: { role: "button", tabindex: "-1" } });
+		foldGlyph(p, this.typeId, fold, this.open, label, file);
+		press(fold, toggle);
 		foldKeys(fold, toggle);
-		// the type word alone at the row's end, quiet, as a Linked-mentions row reads (1.18.0): the icon is the fold
-		// toggle at the row's start, so the type never shows twice
-		const el = holder.createSpan({ cls: "iio-tag", attr: { "aria-label": `${label}. Change the type`, role: "button" } });
-		el.createSpan({ cls: "iio-tag__word", text: label });
-		// the menu opens when the press is let go, wherever the pointer is then (1.9.1): the line may be drawn again
-		// between the press and the release (the editor takes the focus, the row lights up), and a click whose press and
-		// release land on two different elements never fires, so the first click sometimes did nothing. Opened after the
-		// release, the menu is not closed again by that same click.
-		el.addEventListener("mousedown", (e) => {
-			if (e.button !== 0) return;
-			e.preventDefault();
-			e.stopPropagation();
-			const at = Date.now();
-			const up = (u: MouseEvent) => {
-				if (u.button !== 0 || Date.now() - at > 800) return;
-				u.preventDefault();
-				u.stopPropagation();
-				if (u.metaKey || u.ctrlKey) return void p.app.workspace.openLinkText(this.path, "", false);
-				window.setTimeout(() => p.typeMenu(u, view, this.path), 0);
-			};
-			el.doc.addEventListener("mouseup", up, { capture: true, once: true });
-		});
-		el.addEventListener("click", (e) => {
-			e.preventDefault();
-			e.stopPropagation();
-		});
-		el.addEventListener("contextmenu", (e) => {
+		if (this.typeId === "planner-item") {
+			// a task line's glyph is its circle (2.3.0), the one circle of a titled task (2.2.0): a click ticks it (done in
+			// ICOR Planner)
+			const done = this.task ? this.task.done : taskDone(p, this.path);
+			holder.toggleClass("is-done", done);
+			const box = holder.createSpan({ cls: "iio-check-round", attr: { role: "checkbox", "aria-checked": String(done), "aria-label": done ? `${label}: done` : `${label}: mark done` } });
+			taskCircle(box, done);
+			press(box, () => tickTask(p, this.path, done));
+		}
+		holder.addEventListener("contextmenu", (e) => {
 			e.preventDefault();
 			e.stopPropagation();
 			p.objectMenu(e, view, this.path, this.open, posOf(view, holder));
 		});
+		return holder;
+	}
+}
+
+// What a task's circle says when ICOR Planner is off (it ticks the task in the Planner).
+const PLANNER_OFF = "ICOR Planner is not on.";
+
+// A task's circle ticked done (or open again) in ICOR Planner (2.2.0): the one handler of every task circle drawn in a
+// note's editor, a titled task line's glyph (TagWidget) and a task's pill row alike.
+function tickTask(p: InlineObjects, path: string, done: boolean): void {
+	const api = plannerApi(p.app);
+	if (!api?.setTask) return void new Notice(PLANNER_OFF);
+	void api.setTask(path, { done: !done }).then(() => window.setTimeout(() => p.refresh(), 300));
+}
+
+// A titled task line's day at the row's end (2.2.0), as a task's pill row has it: its own small widget at the line's end,
+// so it stands on the row's right edge (the glyph's front column holds it in place otherwise).
+class TaskDayWidget extends WidgetType {
+	constructor(private day: string, private late: boolean) {
+		super();
+	}
+	override eq(o: TaskDayWidget): boolean {
+		return o.day === this.day && o.late === this.late;
+	}
+	toDOM(): HTMLElement {
+		const holder = createSpan({ cls: "iio-taskday" });
+		taskDayEl(holder, this.day, true, this.late);
 		return holder;
 	}
 }
@@ -928,9 +1113,7 @@ class PillWidget extends WidgetType {
 			box.addEventListener("mousedown", (e) => {
 				e.preventDefault();
 				e.stopPropagation();
-				const api = plannerApi(p.app);
-				if (!api?.setTask) return void new Notice("ICOR Planner is not on.");
-				void api.setTask(this.path, { done: !done }).then(() => window.setTimeout(() => p.refresh(), 300));
+				tickTask(p, this.path, done);
 			});
 			el.insertBefore(box, el.firstChild);
 		}
@@ -953,14 +1136,30 @@ class PillWidget extends WidgetType {
 				p.useNewTitle(view, this.path);
 			});
 		}
-		// a click (or a tap) opens the object under the line, right here; ⌘-click opens it as its own tab
+		// 2.3.0 (7.3, decision 2): a click on an object inside a sentence opens a peek over the note; its glyph (and ⌘.)
+		// unfolds it under the line; an object line (a task row, an object alone on its line) opens under the line as
+		// before; ⌘-click opens it as its own tab
 		el.addEventListener("mousedown", (e) => {
 			if (e.button !== 0) return;
 			e.preventDefault();
-			if (e.metaKey || e.ctrlKey) return void p.app.workspace.openLinkText(this.path, "", true);
+			const t = e.target as HTMLElement;
+			const act = objectClick({
+				mod: e.metaKey || e.ctrlKey,
+				closed: this.closed,
+				glyph: !!t.closest(".iio-icon, .iio-row__fold"),
+				// a titled task line (2.2.0) is a task row whose words are a sentence: an object in them peeks
+				line: this.row || !!el.closest(".iio-objrow, .iio-taskrow:not(.iio-titled-task), .iio-closed-row"),
+			});
+			if (act === "tab") return void p.app.workspace.openLinkText(this.path, "", true);
+			if (act === "peek") return void p.peek(view, this.path, el);
 			if (this.closed) {
 				const o = p.mentionAt(view, this.path, posOf(view, el));
 				return void (o && p.openClosed(view, o));
+			}
+			if (act === "toggle" && this.open) {
+				const pos = posOf(view, el);
+				if (pos !== undefined) view.dispatch({ effects: foldAt.of({ path: this.path, pos }) });
+				return;
 			}
 			try {
 				const pos = view.posAtDOM(el);
@@ -1266,12 +1465,25 @@ export class PortalEditor {
 		this.propsWatch.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
 		this.props = new PropsBlock(this.plugin, this.file, this.typeId, el, {
 			toWords: () => this.focusAt("start"),
-			toTitle: () => this.editTitle("props"),
+			toLine: () => this.exit("up"),
 			leaveDown: () => this.exit("down"),
 		}, this.plugin.baseDate(this.outer));
 	}
 
-	// ---- the title: renamed in place (F2, a click, or ↑ from the properties) ----
+	// The property rows the keys walk through (2.1.0): none when the object has no properties.
+	rowCount(): number {
+		return this.props ? this.props.fieldCount : 0;
+	}
+
+	// Take the caret to where the key path says (nextStop), from inside this box.
+	go(stop: Stop): void {
+		if (stop.to === "row") return void this.props?.focus(stop.row);
+		if (stop.to === "body") return this.focusAt(stop.end ? "end" : "start");
+		if (stop.to === "line") return this.exit("up");
+		if (stop.to === "below") return this.exit("down");
+	}
+
+	// ---- the title: renamed in place (F2 or a click; 2.1.0: never by ↑, which goes to the object's line) ----
 	private titleEl: HTMLElement | null = null;
 
 	// The object was renamed while open: the head shows the new title (unless it is being typed), and a journal
@@ -1360,8 +1572,10 @@ export class PortalEditor {
 				e.stopPropagation();
 				void finish(false, "words");
 			} else if (e.key === "ArrowUp") {
-				// the top of the object: ↑ stays here (only ↓ past the end, or esc from the words, leave it)
+				// 2.1.0: ↑ never traps here: the name is kept and the caret goes up to the object's line
 				e.preventDefault();
+				void finish(true, "none");
+				this.exit("up");
 			}
 			e.stopPropagation();
 		});
@@ -1383,7 +1597,7 @@ export class PortalEditor {
 		this.outer.dispatch({ effects: !nested && pos !== undefined ? foldAt.of({ path: this.file.path, pos }) : fold.of(this.key || this.file.path) });
 	}
 
-	private active = false;
+	active = false;
 	private pressing = false; // a mouse button went down in this box and is not up yet
 	private pressEnd: AbortController | null = null;
 	private focusChanged(has: boolean): void {
@@ -1411,42 +1625,16 @@ export class PortalEditor {
 		else {
 			this.plugin.app.keymap.popScope(this.scope);
 			void this.flush();
-			// a pill's object folds away again when you leave it; not when the cursor goes up to its own line (its header:
-			// ⌘. there folds it, 1.21.0, flow qualification F01-06: a click on the line folded it, ⌘. then opened it again)
-			if (this.unfolded && !this.titled) {
-				const pos = this.at();
-				window.setTimeout(() => {
-					// on its own line: it waits there, and folds once the cursor leaves that line (parkedMoved)
-					if (this.onOwnLine(pos)) return void parked.add(this);
-					this.foldMe(pos);
-				}, 0);
-			}
+			// 2.1.0: leaving a box never folds it: only the person folds and opens (⌘., the glyph, the close button)
 		}
+		// one caret (2.1.0): the note around this box hides its own caret while the focus is in any of its boxes
+		const outer = this.outer;
+		window.setTimeout(() => syncBoxFocus(this.plugin, outer), 0);
 	}
 
 	markInner(): void {
 		const all = this.plugin.portals;
 		for (const p of all) p.wrap.toggleClass("has-inner-active", all.some((q) => q !== p && q.wrap.hasClass("is-active") && p.wrap.contains(q.wrap)));
-	}
-
-	// A box waiting on its own line: the cursor moved in the editor around it. Off that line (and not back in the box):
-	// it folds, as a pill's box does when the cursor leaves it.
-	parkedMoved(): void {
-		if (this.active || this.dead) return void parked.delete(this);
-		// a press into the box (it is about to take the focus) is no leaving: the box stays as it is
-		if (this.pressing || this.wrap.contains(this.wrap.doc.activeElement)) return;
-		const pos = this.at();
-		if (this.onOwnLine(pos)) return;
-		parked.delete(this);
-		if (pos !== undefined) this.foldMe(pos);
-	}
-
-	// Is the cursor in the editor around this box, on the line the box hangs from?
-	onOwnLine(pos: number | undefined): boolean {
-		const o = this.outer;
-		if (pos === undefined || !o.hasFocus) return false;
-		const doc = o.state.doc;
-		return doc.lineAt(Math.min(pos, doc.length)).number === doc.lineAt(o.state.selection.main.head).number;
 	}
 
 	private async load(): Promise<void> {
@@ -1468,7 +1656,7 @@ export class PortalEditor {
 	private extensions(): Extension[] {
 		// while the link list is open, the arrows and Escape are its own
 		const exit = (dir: "down" | "up") => (v?: EditorView) => {
-			if (v && pickerOpen(v.state)) return false;
+			if (v && pickerOpen(v)) return false;
 			this.exit(dir);
 			return true;
 		};
@@ -1492,13 +1680,14 @@ export class PortalEditor {
 		return [
 			history(),
 			nestChain.of(this.chain),
+			boxFocusField,
 			Prec.highest(
 				keymap.of([
 					// an open list (the `#` type menu, the `@` list) owns ↑ ↓ ↵ Esc before this box's own keys (1.18.0)
 					{
 						key: "ArrowDown",
 						run: (v) => {
-							if (pickerOpen(v.state) || !atLast(v)) return false;
+							if (pickerOpen(v) || !atLast(v)) return false;
 							// the folded AI expansion under the words takes the focus first (1.19.0, ICOR-78)
 							const row = v.dom.querySelector<HTMLElement>(".ik-aix--fold");
 							if (row && v.posAtDOM(row) >= v.state.selection.main.head) {
@@ -1512,7 +1701,7 @@ export class PortalEditor {
 					{
 						key: "Enter",
 						run: (v) => {
-							if (pickerOpen(v.state)) return false;
+							if (pickerOpen(v)) return false;
 							if (Date.now() - this.picked < 250) return true; // the ↵ that picked a name, arriving twice
 							// a list goes on, as in a note: the next item's marker; an empty item ends the list (1.18.0)
 							const sel = v.state.selection.main;
@@ -1525,18 +1714,33 @@ export class PortalEditor {
 							return true;
 						},
 					},
-					// ↑ on the first line goes to the properties (as in a note), or out when there are none
+					// ↑ on the first line goes to the last property row, or to the object's own line when it has none
+					// (2.1.0: the same path as ↓, backwards; never a rename field inside the box)
 					{
 						key: "ArrowUp",
 						run: (v) => {
-							if (!atFirst(v) || pickerOpen(v.state)) return false;
-							if (this.props && this.props.fieldCount) this.props.focus("firstEmpty");
-							else this.editTitle();
+							if (!atFirst(v) || pickerOpen(v)) return false;
+							this.go(nextStop({ at: "body", edge: true, rows: this.rowCount() }, -1));
 							return true;
 						},
 					},
+					// 2.2.0 (6.4): Tab on an empty line with nothing written above it in the box (its first line) does nothing:
+					// never an indented empty line with a guide that says nothing
+					{
+						key: "Tab",
+						run: (v) => {
+							if (pickerOpen(v)) return false;
+							const sel = v.state.selection.main;
+							if (!sel.empty) return false;
+							const doc = v.state.doc;
+							return tabStays(doc.toString().split("\n"), doc.lineAt(sel.head).number - 1, doc.lineAt(bounds(v.state).start).number - 1);
+						},
+					},
+					// 2.2.0 (6.4): ⇧Tab at the start of a top-level line moves it (with its indented lines) out of the object, to
+					// below the object's line in the note; elsewhere it outdents as before
+					{ key: "Shift-Tab", run: (v) => (pickerOpen(v) ? false : this.moveOut(v)) },
 					// esc: back to the note; under a pill in a sentence, right after the pill (where the cursor was)
-					{ key: "Escape", run: (v) => (pickerOpen(v.state) ? false : (this.exitBack(), true)) },
+					{ key: "Escape", run: (v) => (pickerOpen(v) ? false : (this.exitBack(), true)) },
 					// ⌘Z here: the typing first, then (nothing left to undo here) the conversion that made this object
 					{ key: "Mod-z", run: () => (this.undoKey(), true) },
 				]),
@@ -1557,7 +1761,7 @@ export class PortalEditor {
 			placeholder("Write…"),
 			markdownLook,
 			// `#type` inside the object: a new object made from this one (shown here as a pill)
-			typeMenuExtension(this.plugin, (v) => ({ editor: new NestedEditor(v) as unknown as Editor, file: this.file }), false),
+			typeMenuExtension(this.plugin, (v) => ({ editor: new NestedEditor(v), file: this.file }), false),
 			lookCtx.of({
 				path: this.file.path,
 				heads: this.plugin.store.heads(this.typeId),
@@ -1585,7 +1789,6 @@ export class PortalEditor {
 			EditorView.updateListener.of((u: ViewUpdate) => {
 				if (u.docChanged) this.markBlank(u.view);
 				if (u.docChanged && u.transactions.some((t) => t.docChanged && !t.isUserEvent("undo") && !t.isUserEvent("redo") && !t.isUserEvent("iio.convert"))) this.plugin.converter.edited(u.view);
-				if (u.selectionSet || u.focusChanged) parkedCheck(u.view);
 				if (u.docChanged && !u.transactions.some((t) => t.annotation(remote))) this.schedule();
 				// the place in the words: only where the person put the cursor (a click, a key, typing), never where the
 				// plugin put it on the way back from the properties
@@ -1615,8 +1818,19 @@ export class PortalEditor {
 					const pill = (e.target as HTMLElement).closest<HTMLElement>(".iio-npill");
 					if (pill && pill.dataset.path) {
 						e.preventDefault();
-						if (e.metaKey || e.ctrlKey) void this.plugin.app.workspace.openLinkText(pill.dataset.path, this.file.path, "tab");
-						else this.openInside(pill.dataset.key || pill.dataset.path, posOf(this.view!, pill));
+						// 2.3.0 (7.3): an object inside a sentence opens a peek; its glyph, the glyph in a line's front
+						// column, and an object line open it (or fold it) under its line, right here
+						const key = pill.dataset.key || pill.dataset.path;
+						const front = pill.matches(".iio-npill--tag");
+						const act = objectClick({
+							mod: e.metaKey || e.ctrlKey,
+							glyph: front || !!(e.target as HTMLElement).closest(".iio-icon"),
+							line: !!pill.closest(".iio-taskrow, .iio-objrow"),
+						});
+						if (act === "tab") void this.plugin.app.workspace.openLinkText(pill.dataset.path, this.file.path, "tab");
+						else if (act === "peek" && this.view) this.plugin.peek(this.view, pill.dataset.path, pill);
+						else if (act === "toggle" && this.isOpenInside(key)) this.view?.dispatch({ effects: fold.of(key) });
+						else this.openInside(key, posOf(this.view!, pill));
 						return true;
 					}
 					return false;
@@ -1855,6 +2069,13 @@ export class PortalEditor {
 			void conv.undoConversion(c);
 			return;
 		}
+		// 2.2.0 (6.4): right after a line came into this box with Tab, ⌘Z takes it back to the note (the note's own undo
+		// step: the line is in the note again first, then the object lets go of it)
+		if (this.plugin.mover.freshInto(this)) {
+			this.exit("down");
+			undo(this.outer);
+			return;
+		}
 		if (this.view && this.view.hasFocus && undoDepth(this.view.state) > 0) {
 			undo(this.view);
 			void conv.check(this.file.path, this.view, "undo");
@@ -1963,7 +2184,13 @@ export class PortalEditor {
 		});
 	}
 
-	focusAt(where: "start" | "end" | "writing" | "props" | "newline"): void {
+	focusAt(where: "top" | "start" | "end" | "writing" | "props" | "newline"): void {
+		// 2.1.0: entering from the object's line (↓): its first property row, or its first body line when it has none
+		if (where === "top") {
+			const stop = entryStop(this.rowCount());
+			if (stop.to === "row") return this.go(stop);
+			where = "start";
+		}
 		if (where === "props") {
 			if (this.openFields()) return;
 			where = "writing";
@@ -2083,10 +2310,48 @@ export class PortalEditor {
 		v.focus();
 	}
 
+	// 2.2.0 (6.4): ⇧Tab at the start of a top-level line of this box (a box in a note's own editor): the line, with its
+	// indented lines, goes out of the object to below the object's line (and the lines indented under it) in the note.
+	// The note holds the words first, then the object lets go of them. Not an undo step: Tab takes it back in.
+	moveOut(v: EditorView): boolean {
+		const sel = v.state.selection.main;
+		if (!sel.empty || this.outer.state.facet(nestChain).length) return false;
+		const at = this.at();
+		if (at === undefined) return false;
+		const doc = v.state.doc;
+		const line = doc.lineAt(sel.head);
+		const plan = shiftTabOut(doc.toString().split("\n"), line.number - 1, sel.head - line.from, doc.lineAt(bounds(v.state).start).number - 1);
+		if (!plan) return false;
+		const outer = this.outer;
+		const objLine = outer.state.doc.lineAt(Math.min(at, outer.state.doc.length));
+		const end = outer.state.doc.line(belowObject(outer.state.doc.toString().split("\n"), objLine.number - 1) + 1).to;
+		const indent = splitLine(objLine.text).indent;
+		const text = outOfBox(plan.text, indent);
+		// the note first
+		outer.dispatch({ changes: { from: end, insert: "\n" + text }, annotations: [Transaction.addToHistory.of(false), Transaction.userEvent.of("iio.move")] });
+		if (outer.state.doc.sliceString(end + 1, end + 1 + text.length) !== text) return true;
+		// then the object lets go of the lines (and the line break after them, or before the last one)
+		const a = doc.line(plan.from + 1).from;
+		const b = doc.line(plan.to + 1).to;
+		const [x, y] = b < doc.length ? [a, b + 1] : [Math.max(0, a - 1), b];
+		v.dispatch({ changes: { from: x, to: y }, annotations: [remote.of(true), Transaction.addToHistory.of(false)] });
+		void this.flush();
+		// the caret on the line in the note, where it was in the line
+		const col = Math.min(sel.head - line.from, (text.split("\n")[0] ?? "").length - indent.length);
+		outer.focus();
+		outer.dispatch({ selection: { anchor: end + 1 + indent.length + Math.max(0, col) }, scrollIntoView: true });
+		return true;
+	}
+
 	destroy(): void {
 		if (activeBoxes.get(this.outer) === this) activeBoxes.delete(this.outer);
+		// folded or redrawn with the focus in it: the note's caret comes back (one caret, 2.1.0)
+		if (this.active) {
+			this.active = false;
+			const outer = this.outer;
+			window.setTimeout(() => syncBoxFocus(this.plugin, outer), 0);
+		}
 		this.pressEnd?.abort();
-		parked.delete(this);
 		this.propsWatch?.disconnect();
 		this.plugin.app.keymap.popScope(this.scope);
 		void this.flush();
@@ -2101,10 +2366,35 @@ export class PortalEditor {
 const activeBoxes = new WeakMap<EditorView, PortalEditor>();
 export const activeBoxChanged = StateEffect.define<null>();
 
-// Boxes left for their own line (⌘. folds them there); they fold once the cursor leaves that line.
-const parked = new Set<PortalEditor>();
-export function parkedCheck(view: EditorView): void {
-	for (const p of [...parked]) if (p.outer === view) p.parkedMoved();
+// ---- one caret (2.1.0, daily page objects round 1) ----
+// The focus is in one of the note's boxes (its words or a property row): the note's own caret layer steps aside, so
+// only one caret ever blinks. The box's editor hides its own caret when it is not focused (CSS), the reverse.
+export const setBoxFocus = StateEffect.define<boolean>();
+export const boxFocusField = StateField.define<boolean>({
+	create: () => false,
+	update(v, tr) {
+		for (const e of tr.effects) if (e.is(setBoxFocus)) v = e.value;
+		return v;
+	},
+	provide: (f) => [
+		EditorView.editorAttributes.from(f, (on): Record<string, string> => (on ? { class: "iio-box-focus" } : {})),
+		// the editor itself took the focus back: no box has it any more
+		EditorView.updateListener.of((u) => {
+			if (u.focusChanged && u.view.hasFocus && u.state.field(f)) window.setTimeout(() => u.view.dispatch({ effects: setBoxFocus.of(false) }), 0);
+		}),
+	],
+});
+
+// Is the focus in one of the boxes of this editor? Said on the editor (its caret steps aside while it is).
+function syncBoxFocus(plugin: InlineObjects, outer: EditorView): void {
+	const inside = plugin.portals.some((p) => p.outer === outer && p.active);
+	const had = outer.state.field(boxFocusField, false);
+	if (had === undefined || had === inside) return;
+	try {
+		outer.dispatch({ effects: setBoxFocus.of(inside) });
+	} catch {
+		// the editor is gone
+	}
 }
 
 // ---- the place to land past a note's first or last line (1.21.4) ----
@@ -2306,12 +2596,12 @@ async function drawStatic(p: InlineObjects, file: TFile, typeId: string, body: H
 	const text = await p.app.vault.cachedRead(file);
 	if (!body.isConnected && !body.parentElement) return;
 	if (!body.closest(".is-static")) return; // the editor came first
-	const words = objectWords(splitNote(text).body, p.store.heads(typeId));
-	while (words.length && !words[words.length - 1]!.trim()) words.pop();
+	// 2.2.0 (5.4): as the editor shows them at rest: no template headings, no AI expansion, no empty lines between words
+	const words = staticLines(splitNote(text).body, p.store.heads(typeId));
 	body.empty();
 	const box = body.createDiv({ cls: "iio-portal__static" });
 	for (const w of words) box.createDiv({ cls: "iio-portal__staticline", text: plainWords(w.replace(/!\[\[[^\]]*\]\]\s*$/, "")) || "\u00a0" });
-	body.closest(".iio-portal")?.toggleClass("is-blank", !words.some((w) => w.trim()));
+	body.closest(".iio-portal")?.toggleClass("is-blank", !words.length);
 }
 
 // ---- nesting (1.21.0): what is open around a place, so an object never opens inside itself ----
@@ -2324,6 +2614,12 @@ export function inCanvas(state: EditorState): boolean {
 
 // Each object's editor knows the chain of notes around it: the note, then the objects open around it, outermost first.
 const nestChain = Facet.define<string[], string[]>({ combine: (v) => v[0] || [] });
+
+// A stand-in for the note around an object shown on its own (the peek, 2.3.0): no words, no DOM on the page, only the
+// chain of notes it is shown from, so the object's editor never opens a note inside itself.
+export function detachedOuter(chain: string[]): EditorView {
+	return new EditorView({ state: EditorState.create({ extensions: [nestChain.of(chain)] }) });
+}
 
 // The chain around a view: an object's editor gives its own; a note's editor is the note alone.
 export function chainOf(view: EditorView): string[] {
@@ -2448,7 +2744,9 @@ class NestedPill extends WidgetType {
 		el.style.setProperty("--iio-glyph", pluginRef.store.glyph(info.typeId));
 		const own = pluginRef.app.vault.getAbstractFileByPath(info.path);
 		icon(pluginRef, info.typeId, el, own instanceof TFile ? own : null);
-		if (this.row) {
+		// a task's glyph is its circle: on a task row, and in the front column of a line that became a task (2.3.0)
+		if (this.row || (this.tag && info.typeId === "planner-item")) {
+			el.addClass("is-task");
 			const p = pluginRef;
 			const f = p.app.vault.getAbstractFileByPath(info.path);
 			const fm = f instanceof TFile ? p.app.metadataCache.getFileCache(f)?.frontmatter : null;
@@ -2463,9 +2761,11 @@ class NestedPill extends WidgetType {
 			});
 		}
 		if (this.tag) {
-			// the line's words are the title: the glyph alone, named for a screen reader
+			// the line's words are the title: the glyph alone in the line's front column (2.3.0), named for a screen reader
+			// and in its tooltip (the type, once: no type word after the words)
 			el.addClass("iio-npill--tag");
-			el.setAttribute("aria-label", `${pluginRef.store.label(info.typeId)}: ${this.alias || info.title}`);
+			el.addClass("iio-front");
+			el.setAttribute("aria-label", `${pluginRef.store.label(info.typeId) || (info.typeId === "planner-item" ? "Task" : "")}: ${this.alias || info.title}`);
 			return el;
 		}
 		drawTitle(pluginRef, el.createSpan({ cls: "iio-pill__title" }), info.path, this.alias || info.title);
@@ -2560,6 +2860,30 @@ interface LookCtx {
 	base: string; // the day relative days count from (the note's own day)
 	resolve: (link: string) => { path: string; typeId: string; title: string } | null;
 	open: Set<string>; // objects opened under their line inside this object
+}
+
+// The embed that makes a body line an object (its words, then the embed: 1.18.0), where it starts; -1 when none. A
+// task alone on its line is a task row, never this. The same test the look's loop makes, made before the line's marker
+// is drawn, so the glyph can take the marker's place (2.3.0).
+function frontEmbedAt(text: string, ctx: LookCtx): number {
+	if (!text.includes("![[")) return -1;
+	const re = /!\[\[([^\]|#]+)(?:\|([^\]]*))?\]\]/g;
+	let m: RegExpExecArray | null;
+	while ((m = re.exec(text))) {
+		if (IMAGE_OR_DAY(m[1]!)) continue;
+		const info = ctx.resolve(m[1]!.trim());
+		if (!info) continue;
+		if (info.typeId === "planner-item" && aloneOnLine(text, m.index, m.index + m[0].length)) continue;
+		if (titledEmbedAt(text) === m.index || titledBefore(text, m.index, m[2] || info.title)) return m.index;
+	}
+	return -1;
+}
+
+// A task alone on its line (a task row) in a body: its circle stands in the front column (2.3.0).
+function taskRowLine(text: string, ctx: LookCtx): boolean {
+	const m = /!?\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]/.exec(text);
+	if (!m || IMAGE_OR_DAY(m[1]!) || !aloneOnLine(text, m.index, m.index + m[0].length)) return false;
+	return ctx.resolve(m[1]!.trim())?.typeId === "planner-item";
 }
 
 function look(doc: Text, selection: EditorSelection, focused: boolean, ctx: LookCtx, aixOpen = false): Look {
@@ -2689,20 +3013,35 @@ function look(doc: Text, selection: EditorSelection, focused: boolean, ctx: Look
 		// a list line drawn as Obsidian draws one: a round bullet (or its number) hanging in front, one indent per level
 		const level = (s: string) => s.replace(/ {4}/g, "\t").replace(/ +/g, "").length;
 		const hang = (lv: number) => ({ style: `padding-left: calc(${lv} * var(--list-indent, 2.25em) + 1.4em); text-indent: -1.4em; --iio-li-level: ${lv};` });
+		// 2.3.0 (7.1, 7.2): a line that became an object inside this one wears its type's glyph in the front column at the
+		// line's start, in place of its bullet (or checkbox), as in the note itself; never after its words
+		const fAt = frontEmbedAt(line.text, ctx);
+		// a task alone on its line: its circle is its glyph, in place of the bullet or the checkbox (2.3.0)
+		const taskLine = fAt < 0 && taskRowLine(line.text, ctx);
+		let front: { from: number; to: number } | null = null;
 		if (cb) {
 			// a nested task wears the same guides as a nested bullet: one per level, under its parent's mark (1.19.0)
 			const lv = level(cb[1]!);
 			items.push({ from: line.from, to: line.from, d: Decoration.line({ class: "iio-li iio-task" + (cb[3] === " " ? "" : " is-done") + (lv > 0 ? ` iio-li-nested iio-li-l${Math.min(4, lv)}` : "") }) });
 			// written with spaces, the indent is drawn one list indent per level, like a tab (raw while the cursor is in it)
 			if (lv > 0 && / /.test(cb[1]!) && !markerRevealed(focused, selection.ranges, line.from, line.from + cb[1]!.length)) items.push({ from: line.from, to: line.from + cb[1]!.length, d: Decoration.replace({ widget: new IndentSpace(lv) }) });
-			if (!markerRevealed(focused, selection.ranges, line.from + cb[1]!.length, line.from + cb[0].length)) items.push({ from: line.from + cb[1]!.length, to: line.from + cb[0].length, d: Decoration.replace({ widget: new Checkbox(cb[3] !== " ") }) });
+			const shut = !markerRevealed(focused, selection.ranges, line.from + cb[1]!.length, line.from + cb[0].length);
+			if (fAt >= 0) front = shut ? { from: line.from + cb[1]!.length, to: line.from + cb[0].length } : { from: line.from + cb[0].length, to: line.from + cb[0].length };
+			else if (shut && taskLine) items.push({ from: line.from + cb[1]!.length, to: line.from + cb[0].length, d: Decoration.replace({}) });
+			else if (shut) items.push({ from: line.from + cb[1]!.length, to: line.from + cb[0].length, d: Decoration.replace({ widget: new Checkbox(cb[3] !== " ") }) });
 			take(line.from, line.from + cb[0].length);
 		} else if (li) {
 			// 1.18.0: the bullet shows on the cursor's line too (so "- " becomes a bullet as it is typed); raw only while
 			// the cursor is in the marker itself
 			const raw = markerRevealed(focused, selection.ranges, line.from + li[1]!.length, line.from + li[0].length);
 			items.push({ from: line.from, to: line.from, d: Decoration.line({ class: "iio-li" + (!raw && level(li[1]!) > 0 ? ` iio-li-nested iio-li-l${Math.min(4, level(li[1]!))}` : ""), attributes: raw ? {} : hang(level(li[1]!)) }) });
-			if (!raw) items.push({ from: line.from, to: line.from + li[0].length, d: Decoration.replace({ widget: new Bullet(/^\d/.test(li[2]!) ? li[2]! : "") }) });
+			if (fAt >= 0) front = raw ? { from: line.from + li[0].length, to: line.from + li[0].length } : { from: line.from, to: line.from + li[0].length };
+			else if (!raw && taskLine) items.push({ from: line.from, to: line.from + li[0].length, d: Decoration.replace({}) });
+			else if (!raw) items.push({ from: line.from, to: line.from + li[0].length, d: Decoration.replace({ widget: new Bullet(/^\d/.test(li[2]!) ? li[2]! : "") }) });
+		} else if (fAt >= 0) {
+			const at = line.from + frontRange(line.text).from;
+			front = { from: at, to: at };
+			items.push({ from: line.from, to: line.from, d: Decoration.line({ class: "iio-front-line" }) });
 		}
 		// a day ([[2027-01-08|jan 8]]): a small date chip that opens that day's note, always, even on the cursor's line
 		const DAY = /\[\[(\d{4}-\d{2}-\d{2})(?:\|([^\]]*))?\]\]/g;
@@ -2738,12 +3077,26 @@ function look(doc: Text, selection: EditorSelection, focused: boolean, ctx: Look
 			const y = x + m[0].length;
 			take(x, y);
 			atomic.push({ from: x, to: y });
-			const row = info.typeId === "planner-item" && aloneOnLine(line.text, m.index, m.index + m[0].length);
+			const alone = aloneOnLine(line.text, m.index, m.index + m[0].length);
+			const row = info.typeId === "planner-item" && alone;
 			if (row) items.push({ from: line.from, to: line.from, d: Decoration.line({ class: "iio-taskrow" }) });
+			// 2.3.0 (7.2): any other object alone on its line is an object line: its glyph in the front column
+			else if (alone) items.push({ from: line.from, to: line.from, d: Decoration.line({ class: "iio-objrow" }) });
 			// a line that became an object inside this one (its words, then the embed at its end, 1.18.0): the words are
 			// its title, so the embed is drawn as the type's glyph alone, never a second copy of the words
 			const tag = !row && m[1] === "!" && (titledEmbedAt(line.text) === m.index || titledBefore(line.text, m.index, m[3] || info.title));
-			items.push({ from: x, to: y, d: Decoration.replace({ widget: new NestedPill(m[2]!.trim(), m[3] || "", ctx.open.has(key), pluginRef ? taskDay(pluginRef, info.path, ctx.base) : "", row, row && !!pluginRef && taskDone(pluginRef, info.path), tag, key) }) });
+			const circle = row || (tag && info.typeId === "planner-item");
+			const pill = new NestedPill(m[2]!.trim(), m[3] || "", ctx.open.has(key), pluginRef ? taskDay(pluginRef, info.path, ctx.base) : "", row, circle && !!pluginRef && taskDone(pluginRef, info.path), tag, key);
+			if (tag && front && m.index === fAt) {
+				// 2.3.0: the glyph in the front column (in place of the marker); the embed and the space before it hidden
+				const sp = m.index > 0 && /[ \t]/.test(line.text[m.index - 1]!) ? 1 : 0;
+				items.push({ from: x - sp, to: y, d: Decoration.replace({}) });
+				atomic.push({ from: x - sp, to: y });
+				if (front.to > front.from) {
+					items.push({ from: front.from, to: front.to, d: Decoration.replace({ widget: pill }) });
+					atomic.push({ ...front });
+				} else items.push({ from: front.from, to: front.from, d: Decoration.widget({ widget: pill, side: -1 }) });
+			} else items.push({ from: x, to: y, d: Decoration.replace({ widget: pill }) });
 			if (ctx.open.has(key) && !opened.has(key)) {
 				opened.add(key);
 				openHere.push({ ...info, alias: m[3] || "", bare: true, key });

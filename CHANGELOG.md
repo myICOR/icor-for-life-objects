@@ -2,6 +2,19 @@
 
 All notable changes to ICOR Objects. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.3.0] - 2026-12-11
+
+Objects on the daily page, round 3: one look for every object, one column for their glyphs, and a way to open an object that sits inside a sentence.
+
+- **Every open object looks the same.** A journal entry, a Key Element, a person, a project and a task all hang their properties and words from their glyph the same way: a thin line in the type's colour with a small curve from under the glyph. Before, only tasks had the curve.
+- **One column for the glyphs.** Every object line starts with its type's glyph at the start of the line, inside the text, never out in the margin and never after the words, so the words of every object start at the same place, a task's included (its glyph is its circle, which you can tick). Objects inside an object do the same, one step further in. A long title wraps under its own words, and the glyph stays on its first line.
+- **No type word at the end of the line.** The glyph already says what an object is; point at it to see the type's name. Change the type from the right-click menu.
+- **Click an object in a sentence to peek at it.** A click on a person, a project or any object inside a line (made from your words, or a plain link to it) shows it over the daily note: its properties and its words, which you can change right there. ⌘↵ or Open opens it in a new tab, Esc closes it and your cursor is back where it was; a click elsewhere closes it too. ⌘-click still opens it in a new tab, and a click on its glyph (or ⌘.) still unfolds it under the line.
+- **Words you make an object inside a sentence open the same way.** Select a name or a few words in a sentence and make them a person, a company or any object: it opens in the peek over the note, with your cursor in its words, just as a click on it does later. What you type meanwhile goes into it. A whole line you make an object still opens under the line.
+- **An empty open object says "Write…".** An open object with no words yet shows a quiet "Write…" on its one empty line, also when you are not in it, so it reads as open and ready, never as blank room.
+- **Making an object inside an object works again.** `#journal` (or any type) on a line inside an open Key Element, project or other object writes the new object into it again; since 2.1.0 the note was made but its link never reached the object around it.
+- **Every open object hangs from a curved line**, a task made from a line with a mention too, with 8 px of room between the line and its box; the icon of a two-line "made" message sits on its first line.
+
 ## [2.0.3] - 2026-12-09
 
 - **An artifact is made in the Workbench.** A new artifact (a dashboard, a mini app, a page your AI builds) is made in a folder of its own, `08 Workbench/<YYYY-MM-DD> <Title>/<Title>.md`, with `entry: <Title>.html` naming the page beside it, and opens at once like every new object. Name it in its title and its work folder follows. Objects reads this from the schema's `made_in`, so any type made in a work folder first works the same way. It is never made where finished artifacts are kept (`10 Files/Artifacts`): your AI files it there when you say it should last.

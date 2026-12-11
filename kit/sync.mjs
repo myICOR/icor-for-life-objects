@@ -29,7 +29,8 @@
  *       records this kit version's files (and its plain-JavaScript build) in kit/versions.json (once per version: a
  *       version never changes after).
  *   node kit/sync.mjs --schema-from <schema.json>
- *       makes kit/default-schema.ts (the schema the kit falls back on) from a vault's _System/schema.json.
+ *       the same as node kit/tools/schema-from-scaffold.mjs <schema.json>: makes kit/default-schema.ts (the schema the
+ *       kit falls back on) and kit/scaffold-schema.json from the scaffold's _System/schema.json.
  *
  *   node kit/sync.mjs --plugin <name> [--dry-run]
  *       the same, for a plugin of kit/plugins.mjs (its worktree from the table).
@@ -45,6 +46,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileS
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pluginById, pluginByName, stylesOf, worktreeOf } from './plugins.mjs';
+import { refresh as refreshSchema } from './tools/schema-from-scaffold.mjs';
 
 const KIT = dirname(fileURLToPath(import.meta.url));
 const FILES = ['index.ts', 'default-schema.ts', 'settings.ts', 'settings.css', 'daily.ts', 'nav.ts', 'context.ts', 'controls.ts', 'fresh.ts', 'avatar.ts', 'update-guard.ts'];
@@ -261,13 +263,9 @@ function main(argv) {
   }
   const from = arg('--schema-from');
   if (from) {
-    const s = JSON.parse(readFileSync(resolve(from), 'utf8'));
-    if (!s || typeof s !== 'object' || !s.types) fail(`${from} is not a schema`);
-    writeFileSync(join(KIT, 'default-schema.ts'), `/* The schema the ICOR kit falls back on when a vault has none: _System/schema.json of ICOR for Life 3.0, made by
- * node kit/sync.mjs --schema-from <schema.json>. Data only; read it through defaultSchema(). */
-export const DEFAULT_SCHEMA: unknown = ${JSON.stringify(s, null, 2)};
-`);
-    console.log(`OK kit/default-schema.ts from ${from}`);
+    // one writer for the default schema: kit/tools/schema-from-scaffold.mjs (kit 1.16.0), which also keeps the copy
+    try { refreshSchema(from); } catch (e) { fail(`${from}: ${e.message}`); }
+    console.log(`OK kit/default-schema.ts and kit/scaffold-schema.json from ${from}`);
     return;
   }
   const name = arg('--plugin');

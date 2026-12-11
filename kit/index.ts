@@ -48,7 +48,7 @@ export * from './fresh';
 export * from './avatar';
 export * from './update-guard';
 
-export const kitVersion = '1.15.1';
+export const kitVersion = '1.16.0';
 
 /** Where an ICOR for Life vault keeps its structure. */
 export const SCHEMA_PATH = '_System/schema.json';

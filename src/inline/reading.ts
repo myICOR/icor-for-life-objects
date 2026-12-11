@@ -173,6 +173,11 @@ class ReadBox extends MarkdownRenderChild {
 		fold.addEventListener("keydown", (e) => {
 			if (e.key === "Enter" || e.key === " ") flip(e);
 		});
+		// a task made from a line with links (2.2.0): its circle before its words, as in editing view
+		if (this.type === "planner-item") {
+			box.addClass("iio-read--task");
+			taskCircle(head.createSpan({ cls: "iio-check-round", attr: { "aria-hidden": "true" } }), taskDone(p, this.file.path));
+		}
 		const title = head.createDiv({ cls: "iio-read__title" });
 		if (this.words.length) title.append(...this.words);
 		else title.setText(name);
