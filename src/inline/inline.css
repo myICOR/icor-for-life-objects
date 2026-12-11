@@ -2654,9 +2654,9 @@ body .iio-portal-slot > .iio-portal.is-titled.is-active::before,
 	overflow: hidden;
 }
 
-/* a pill's open body (1.18.0): indented behind the faint type-coloured rule, joined to the pill by a short elbow from
-   under its icon (1 px, a rounded corner, the same faint colour); measured on screen (--iio-elbow-x, --iio-elbow-rise),
-   so it follows the pill when its line wraps; the line's words never move. Folds away with ⌘. like any object. */
+/* a pill's open body (1.18.0): indented behind the faint type-coloured rule, which hangs straight down from under its
+   icon (2.3.1, see the spine below); measured on screen (--iio-elbow-x, --iio-elbow-rise), so it follows the pill when
+   its line wraps; the line's words never move. Folds away with ⌘. like any object. */
 body .iio-portal-slot > .iio-portal.is-unfolded:not(.is-titled),
 body .iio-portal-slot > .iio-portal.is-unfolded.is-active:not(.is-titled) {
 	position: relative;
@@ -2675,20 +2675,6 @@ body .iio-portal-slot > .iio-portal.is-unfolded:not(.is-titled)::before {
 	left: 0;
 	width: 1px;
 	background: color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-3, var(--text-faint)))) 45%, transparent);
-	pointer-events: none;
-}
-
-body .iio-portal-slot > .iio-portal.is-unfolded:not(.is-titled)[style*="--iio-elbow-x"]::after {
-	content: "";
-	position: absolute;
-	top: calc(-1 * var(--iio-elbow-rise, 0px));
-	left: 0;
-	box-sizing: border-box;
-	width: calc(var(--iio-elbow-x, 0px) + 1px);
-	height: calc(var(--iio-elbow-rise, 0px) + 1px);
-	border-right: 1px solid color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-3, var(--text-faint)))) 45%, transparent);
-	border-bottom: 1px solid color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-3, var(--text-faint)))) 45%, transparent);
-	border-bottom-right-radius: 6px;
 	pointer-events: none;
 }
 
@@ -3008,11 +2994,13 @@ body .iio-portal .iio-props__summary {
 	margin: 0;
 	border: 0;
 	border-radius: 50%;
-	box-shadow: inset 0 0 0 1.5px var(--ik-text-2, var(--text-muted));
+	box-shadow: inset 0 0 0 1.5px var(--iio-glyph, var(--iio-type, currentColor));
 }
+/* done: the kit's done glyph, as everywhere (2.3.1: never a filled dot) */
 .iio-read--task > .iio-read__head > .iio-check-round.is-done {
-	background: var(--ik-state-done, var(--color-green));
-	box-shadow: inset 0 0 0 1.5px var(--ik-state-done, var(--color-green)), inset 0 0 0 4px var(--background-primary);
+	background: none;
+	box-shadow: none;
+	color: var(--ik-state-done, var(--color-green));
 }
 /* 6.4: the empty first line of a fresh box, the caret on it, says "Write…" (a box with properties too): never an empty
    line that says nothing */
@@ -3023,7 +3011,7 @@ body .iio-portal.is-active.is-blank:not(.has-inner-active) > .iio-portal__body .
 
 /* ==== 2.3.0: daily page objects, round 3 (11 Dec 2026): one look, one front column, the peek ====
    4.1 Every open object hangs from its glyph as a task does: a 1 px rule in its type's colour (45 %, 60 % while it is
-   being edited) and a curved elbow from under the glyph to the rule; a light line, no fill. The same geometry for a
+   being edited), straight down from under the glyph (2.3.1: never a curve); a light line, no fill. The same geometry for a
    task, a journal entry, a Key Element, a person, a project, in the note and inside a box.
    7.1 / 7.2 One front column: every object line starts with its type's glyph (16 px; a task's is its circle) in a
    26 px column inside the text column, on the row's first line; the words start one column in, at the same x for
@@ -3090,19 +3078,20 @@ body {
 	margin: 0;
 }
 
-/* a task's open circle is grey, as every state is (INKLINERL 22: states are grey, done is green); the type's colour is
-   only on other types' glyphs. 16 px, a 1.5 px ring, on the task row and in a task line's front column alike */
+/* a task's open circle wears the task type's own colour (2.3.1, Tom's correction: never grey), as every type's glyph
+   wears its own; 16 px, a 1.5 px ring, on the task row, in a task line's front column and in a box alike; done is the
+   kit's done glyph (above) */
 .iio-check-round:not(.is-done),
 .cm-line.iio-taskrow .iio-check-round:not(.is-done),
 .iio-row.iio-front > .iio-check-round:not(.is-done) {
 	border: 0;
 	background: none;
-	box-shadow: inset 0 0 0 1.5px var(--ik-text-2, var(--text-muted));
+	box-shadow: inset 0 0 0 1.5px var(--iio-glyph, var(--iio-type, currentColor));
 }
 
 .iio-check-round:not(.is-done):hover,
 .cm-line.iio-taskrow .iio-check-round:not(.is-done):hover {
-	background: var(--ik-fill-2, var(--background-modifier-hover));
+	background: color-mix(in srgb, var(--iio-glyph, var(--iio-type, currentColor)) 15%, transparent);
 }
 
 .cm-line.iio-taskrow .iio-check-round {
@@ -3168,40 +3157,37 @@ body {
 	opacity: 0.5;
 }
 
-/* 4.1: the body of a line that became an object hangs from its glyph like a task's: the rule from the elbow down, the
-   elbow from under the glyph (measured on screen, --iio-elbow-x, --iio-elbow-rise), 6 px under the title row */
+/* 4.1: the body of a line that became an object hangs from its glyph like a task's, 8 px under the title row */
 body .iio-portal-slot > .iio-portal.is-titled {
 	margin-top: 8px; /* room between a title row and the box hanging from it (INKLINERL 14) */
 }
 
-body .iio-portal-slot > .iio-portal.is-titled::before {
-	top: 0;
-}
-
-body .iio-portal-slot > .iio-portal.is-titled[style*="--iio-elbow-x"]::after {
-	content: "";
-	position: absolute;
+/* 2.3.1 (Tom's correction, 11 Dec): the spine. Every open object (a task pill, a titled task, a journal entry, a Key
+   Element, any type, at any depth, in the note and inside a box) hangs from one straight 1 px line in its type's
+   colour: its x the glyph's centre (--iio-elbow-x), its top just under the glyph (--iio-elbow-rise), down the box's
+   height. No curve, no horizontal part. The rule's colour, rest and active, ink and paper, is the rule's own above. */
+body .iio-portal-slot > .iio-portal.is-titled::before,
+body .iio-portal-slot > .iio-portal.is-unfolded:not(.is-titled)::before {
 	top: calc(-1 * var(--iio-elbow-rise, 0px));
-	left: 0;
-	box-sizing: border-box;
-	width: calc(var(--iio-elbow-x, 0px) + 1px);
-	height: calc(var(--iio-elbow-rise, 0px) + 1px);
-	border-right: 1px solid color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-3, var(--text-faint)))) 45%, transparent);
-	border-bottom: 1px solid color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-3, var(--text-faint)))) 45%, transparent);
-	border-bottom-right-radius: 6px;
-	pointer-events: none;
+	left: var(--iio-elbow-x, 0px);
 }
 
-/* the box being edited: its rule and elbow a little clearer (60 %), never a fill */
-body .iio-portal-slot > .iio-portal.is-unfolded.is-active[style*="--iio-elbow-x"]::after,
-.markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot > .iio-portal.is-titled[style*="--iio-elbow-x"]::after {
-	border-color: color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-3, var(--text-faint)))) 60%, transparent);
+/* the words inside keep their indent (17 px); only a body whose glyph stands further in than that (a pill in the
+   middle of a sentence) starts its words 8 px right of its line, never under it */
+body .iio-portal-slot > .iio-portal.is-titled,
+body .iio-portal-slot > .iio-portal.is-titled.is-active,
+body .iio-portal-slot > .iio-portal.is-unfolded:not(.is-titled),
+body .iio-portal-slot > .iio-portal.is-unfolded.is-active:not(.is-titled) {
+	padding-left: max(var(--iio-rule-indent, 17px), calc(var(--iio-elbow-x, 0px) + 9px));
 }
 
 /* inside a box every line starts on the box's own text column: the outer box's measured edge (--iio-left, set on its
-   slot) is not inherited by the boxes in its words, so an inner box hangs from its own glyph at any depth */
+   slot) is not inherited by the boxes in its words, so an inner box hangs from its own glyph at any depth; nor is its
+   spine's measure (2.3.1): an inner box's line is its own glyph's, never the outer box's x */
 .iio-portal__body {
 	--iio-left: 0px;
+	--iio-elbow-x: 0px;
+	--iio-elbow-rise: 0px;
 }
 
 /* 7.3: the peek: the object over the note, a floating card in the kit's look (no marker: focus is the neutral ring) */
@@ -3282,9 +3268,9 @@ body .iio-peek .iio-peek__words .cm-editor .cm-scroller {
 
 /* ---- 2.3.0, review round (INKLINERL) ----
    2. An open object with no words yet reads as open at rest too: its one empty line (6.3) says "Write…", quiet in the
-   faintest text, never blank room under its elbow. Being edited, it keeps its own look (6.4).
+   faintest text, never blank room beside its rule. Being edited, it keeps its own look (6.4).
    3. The peek's Open carries its key, one cap (⌘↵), on the kit's calm neutral button; the hint row keeps only esc.
-   4. A light room: the type-coloured rule and elbow of an open object read clearer, 60 % at rest, 75 % being edited. */
+   4. A light room: the type-coloured rule (the spine) of an open object reads clearer, 60 % at rest, 75 % being edited. */
 body .iio-portal.is-blank:not(.is-active) > .iio-portal__body .cm-content > .cm-line.iio-write:not(:first-child) {
 	height: auto;
 }
@@ -3317,15 +3303,7 @@ body.theme-light .iio-portal-slot > .iio-portal.is-unfolded:not(.is-titled)::bef
 body.theme-light .iio-read__rule::before {
 	background: color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-3, var(--text-faint)))) 60%, transparent);
 }
-body.theme-light .iio-portal-slot > .iio-portal.is-titled[style*="--iio-elbow-x"]::after,
-body.theme-light .iio-portal-slot > .iio-portal.is-unfolded:not(.is-titled)[style*="--iio-elbow-x"]::after {
-	border-color: color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-3, var(--text-faint)))) 60%, transparent);
-}
 body.theme-light .iio-portal-slot > .iio-portal.is-unfolded.is-active::before,
 body.theme-light .markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot > .iio-portal.is-titled::before {
 	background: color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-3, var(--text-faint)))) 75%, transparent);
-}
-body.theme-light .iio-portal-slot > .iio-portal.is-unfolded.is-active[style*="--iio-elbow-x"]::after,
-body.theme-light .markdown-source-view.mod-cm6 .cm-editor.cm-focused .cm-line.iio-titled.cm-active + .iio-portal-slot > .iio-portal.is-titled[style*="--iio-elbow-x"]::after {
-	border-color: color-mix(in srgb, var(--iio-glyph, var(--iio-type, var(--ik-text-3, var(--text-faint)))) 75%, transparent);
 }

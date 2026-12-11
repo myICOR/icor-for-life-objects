@@ -1264,14 +1264,14 @@ export function indentUnits(text: string): [number, number][] {
 	return units;
 }
 
-// Where a pill's elbow runs (1.18.0): from the centre under the pill's icon (or a task's circle) down to the top of its
-// open body, then left to the body's rule. `x`: the drop's distance from the rule; `rise`: from under the pill to the
-// body's top. Never negative (a pill at the line's very start drops straight onto the rule).
-// The mark of an object's glyph its open box hangs from (the elbow's end): the first of these that shows, a task's
+// Where an open box's line runs (2.3.1: straight, never a curve): from under the centre of the glyph (a task's circle,
+// a pill's icon, a line's type glyph) straight down the box. `x`: the glyph's centre from the box's left edge;
+// `rise`: from under the glyph to the box's top. Never negative (a glyph left of the box hangs at its edge).
+// The mark of an object's glyph its open box hangs from (the line's top): the first of these that shows, a task's
 // circle first. After 2.3.0: a line with links made a task (`words ![[task|title]]`) holds its fold as an invisible
 // target out in the gutter (`.iio-row__fold--task`, as wide as the front column, left of the circle) before its circle;
-// taken in the order they stand, that target was measured, its middle left of the box, and the elbow shrank to a
-// straight rule. A plain fold (the glyph of any other line that became an object) still counts; a task's only last.
+// taken in the order they stand, that target was measured, its middle left of the box, and the line stood left of
+// the circle. A plain fold (the glyph of any other line that became an object) still counts; a task's only last.
 export const ELBOW_MARKS = [":scope > .iio-check-round", ":scope > .iio-icon", ":scope > .iio-row__fold:not(.iio-row__fold--task)", ":scope > .iio-row__fold"] as const;
 export function elbowMark<T>(find: (selector: string) => T | null, width: (mark: T) => number): T | null {
 	for (const sel of ELBOW_MARKS) {

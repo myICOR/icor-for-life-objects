@@ -44,10 +44,11 @@ export interface ObjectRange { from: number; to: number; path: string; typeId: s
 export const TITLED_LINE = /^([ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?)(.*\S)[ \t]+(!\[\[([^\]|#^]+)(?:\|[^\]]*)?\]\])[ \t]*$/;
 
 // ---- a pill's open body hangs from the pill (1.18.0, 5 Dec, with a sketch) ----
-// A pill in a sentence opened with ⌘.: its body under the line is indented behind the faint type-coloured rule, and a
-// short elbow joins that rule to the pill, from under the pill's icon (a 1 px line with a rounded corner). Where the
-// pill sits is measured on screen, at every draw and resize, so the elbow follows it when the line wraps; nothing is
-// added to the line itself, so its words never move.
+// A pill in a sentence opened with ⌘.: its body under the line is indented behind the faint type-coloured rule.
+// 2.3.1 (Tom's correction to 2.3.0's curved elbow): that rule is one straight 1 px line, its x the centre of the
+// glyph (--iio-elbow-x), its top just under it (--iio-elbow-rise), down the box; no curve. Where the glyph sits is
+// measured on screen, at every draw and resize (one rect per open box), so the line follows it when the line wraps;
+// nothing is added to the line itself, so its words never move.
 export const pillElbows = ViewPlugin.fromClass(
 	class {
 		constructor(readonly view: EditorView) {
@@ -61,8 +62,8 @@ export const pillElbows = ViewPlugin.fromClass(
 				read: (v) => {
 					const out: { wrap: HTMLElement; x: number; rise: number }[] = [];
 					for (const slot of Array.from(v.contentDOM.querySelectorAll<HTMLElement>(':scope > .iio-portal-slot[data-unfolded="1"]'))) {
-						// 2.3.0 (4.1, one look): every open object, a line that became one too, hangs from its glyph with the
-						// same rule and elbow a task has, never a rule alone
+						// 2.3.0 (4.1, one look): every open object, a line that became one too, hangs from its glyph the
+						// same way a task does (2.3.1: a straight line under the glyph, never a curve)
 						const wrap = slot.querySelector<HTMLElement>(":scope > .iio-portal");
 						const line = slot.previousElementSibling as HTMLElement | null;
 						if (!wrap || !line || !line.matches(".cm-line")) continue;
@@ -73,9 +74,9 @@ export const pillElbows = ViewPlugin.fromClass(
 						const pill = pills.find((x) => x.dataset.path === path && (!wrap.dataset.key || x.dataset.key === wrap.dataset.key)) ?? pills.find((x) => x.dataset.path === path) ?? pills[0];
 						if (!pill) continue;
 						// the mark that shows: a task row's circle hides the icon (display: none, a 0×0 box), so the first
-						// child alone measured the elbow from the page's corner, a rule up through the words above (1.21.0)
+						// child alone measured the line from the page's corner, a rule up through the words above (1.21.0)
 						// after 2.3.0: by kind, the circle first (elbowMark), never in the order they stand: a titled task's
-						// fold is an invisible target in the gutter before its circle, and gave a straight rule
+						// fold is an invisible target in the gutter before its circle, left of the circle's centre
 						const mark = elbowMark((sel) => pill.querySelector<HTMLElement>(sel), (x) => x.getBoundingClientRect().width) ?? pill;
 						const m = mark.getBoundingClientRect();
 						if (!m.width && !m.height) continue;
