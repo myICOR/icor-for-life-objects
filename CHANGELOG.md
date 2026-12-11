@@ -2,6 +2,20 @@
 
 All notable changes to ICOR Objects. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.4.0] - 2026-12-11
+
+Merge one object into another, and every link follows.
+
+- **Merge into…** on any object: from the command palette, the note's menu (right-click) or the Connections panel. Pick the object to merge it into: one of the same type, or a kind of it (a restaurant into a company).
+- **See everything before it happens.** A preview lists every note and every link that changes, the old link struck through above the new one, and the links in daily notes that stay as they are.
+- **The note is kept word for word.** The target takes the merged object's note under "Merged in: <name> (<date>)", its headings one level down, with the properties it had noted there.
+- **Fields are combined.** List fields (tags, Key Elements, projects…) are joined, the target's own values stay, an empty field of the target takes the merged one's value, and the merged object's name becomes one of the target's aliases, so a search for it still finds it.
+- **Every link follows.** `[[Old]]` becomes `[[New|Old]]` and still reads "Old"; `[[Old|x]]` becomes `[[New|x]]`; a link to a heading or a block keeps its part; path forms, Markdown links, links in properties and canvas cards change too. Links in code stay as they are.
+- **Daily notes are never changed.** Their links to the merged object stay as they are; the preview says so.
+- **One Undo.** The merged object goes to the trash, and the toast's Undo (or the command "Undo the last merge", also after a restart) brings it back and puts every note back as it was; a note you changed since is left as it is and named.
+- The Connections panel's actions wrap to a second row in a narrow sidebar instead of cutting the last ones off.
+- In Objects' pickers, a row with a folder line has its icon on the name's line.
+
 ## [2.3.1] - 2026-12-11
 
 - Every open object hangs from a straight line under its icon, never a curve (Tom's correction to 2.3.0)

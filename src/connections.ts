@@ -180,6 +180,8 @@ export class ConnectionsBody {
     if (type && s.types[type]?.folder && type !== 'journal') act('table', `All ${type === 'key-element' ? 'Key Elements' : pluralLabel(type, s.types[type]).toLowerCase()}`, () => { void this.plugin.openBase(type); });
     act('plus', 'New object', () => this.plugin.newObject());
     act('file-plus', 'New note', () => { void this.plugin.newNote(); });
+    // 2.4.0: the least used, last
+    if (this.plugin.merger?.canMerge(f)) act('merge', 'Merge into…', () => this.plugin.merger.start(f));
 
     const shown = isDay ? this.plugin.mentionsBlock?.shownOn(f) ?? new Set<string>() : new Set<string>();
     if (isDay) this.renderDay(root, f, shown);

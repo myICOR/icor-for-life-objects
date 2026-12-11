@@ -18,6 +18,7 @@ import { OptionPickers } from './pickers';
 import { PeopleFill } from './people-fill';
 import { EditTypeModal } from './edittype';
 import { ChangeTypeModal } from './retype';
+import { Merger } from './merge';
 import { applyTypeTo, placeDatedEntry } from './apply-type';
 import { placeVars, typedLinkEditor, typedLinkIcons, typedLinkPostProcessor } from './typed-links';
 import { Days } from './days';
@@ -167,6 +168,8 @@ export default class ObjectsPlugin extends Plugin {
   store!: SchemaStore;
   /** the vault index (1.24.0, ICOR-83): notes by type and name, what links to a note, kept by Obsidian's events */
   index!: VaultIndex;
+  /** Merge into… (2.4.0) */
+  merger!: Merger;
   mentionSearch!: MentionSearch;
   days!: Days;
   /** Objects' linked mentions under a note (1.11.0) */
@@ -463,6 +466,30 @@ export default class ObjectsPlugin extends Plugin {
       if (!(file instanceof TFile) || file.extension !== 'md' || this.store.typeOf(file) === 'journal') return;
       if (file.path.startsWith('_System/') || file.path.startsWith(normalizePath(this.options.templatesFolder) + '/')) return;
       menu.addItem((i) => i.setTitle(this.store.typeOf(file) ? CHANGE_TYPE_TITLE : 'Make it an object…').setIcon('shapes').onClick(() => this.retype(file)));
+    }));
+    // Merge into… (2.4.0): one object into another, every link to it moved; the palette, the note's menu, Connections
+    this.merger = new Merger(this);
+    void this.merger.lastMerge();
+    this.addCommand({
+      id: 'merge-into', name: 'Merge into…', icon: 'merge',
+      checkCallback: (checking) => {
+        const f = this.app.workspace.getActiveFile();
+        if (!this.merger.canMerge(f)) return false;
+        if (!checking) this.merger.start(f);
+        return true;
+      },
+    });
+    this.addCommand({
+      id: 'undo-merge', name: 'Undo the last merge', icon: 'undo-2',
+      checkCallback: (checking) => {
+        if (!this.merger.hasUndo()) return false;
+        if (!checking) void this.merger.undo();
+        return true;
+      },
+    });
+    this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => {
+      if (!(file instanceof TFile) || !this.merger.canMerge(file)) return;
+      menu.addItem((i) => i.setTitle('Merge into…').setIcon('merge').setSection('action').onClick(() => this.merger.start(file)));
     }));
     this.addCommand({ id: 'new-type', name: 'New object type', icon: 'shapes', callback: () => this.askNewType('', () => {}) });
     // edit a type itself (its name, icon, colour, folder, properties): the open object's, or one you pick

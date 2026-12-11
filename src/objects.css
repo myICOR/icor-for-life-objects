@@ -1249,3 +1249,28 @@ body.ico-typed-on a.internal-link[data-ico-type].has-ico-avatar.is-square-avatar
 .ico-empties .ico-prop input.ico-prop__input.ico-prop__input.ico-prop__input:hover:not(:focus) { background: var(--ik-fill, var(--background-modifier-hover)); }
 .ico-empties .ico-prop input.ico-prop__input.ico-prop__input.ico-prop__input:focus { box-shadow: inset 0 0 0 1px var(--ik-text-2, var(--text-muted)); }
 .ico-empties .ico-prop input.ico-prop__input::placeholder { color: var(--ik-text-2, var(--text-muted)); }
+
+/* Merge into… (2.4.0): the preview, every note and link that changes, in one scrolling list under each heading */
+.ico-merge .ico-merge__sec { display: flex; flex-direction: column; gap: 8px; }
+.ico-merge .ico-merge__sec > .ico-merge__head + .ico-modal__desc { margin-top: -4px; }
+.ico-merge .ico-merge__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: var(--ik-t-ui, 13.5px); font-weight: 600; color: var(--ik-text-1, var(--text-normal)); }
+.ico-merge .ico-merge__count { flex: none; font-size: var(--ik-t-meta, 12px); font-weight: 400; color: var(--ik-text-3, var(--text-faint)); }
+.ico-merge .ico-merge__list { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; border: 1px solid var(--ik-hairline, var(--background-modifier-border)); border-radius: var(--ik-r-row, 8px); padding: 4px 0; }
+.ico-merge .ico-merge__list--short { max-height: 140px; border: 0; padding: 0; }
+.ico-merge .ico-merge__list--short .ico-merge__note { padding: 0; }
+.ico-merge .ico-merge__note { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; }
+.ico-merge .ico-merge__note + .ico-merge__note { border-top: 1px solid var(--ik-hairline, var(--background-modifier-border)); }
+.ico-merge .ico-merge__name { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: var(--ik-t-ui, 13.5px); color: var(--ik-text-1, var(--text-normal)); }
+.ico-merge .ico-merge__name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ico-merge .modal-title { padding-right: 28px; overflow-wrap: anywhere; }
+.ico-merge:focus { outline: none; }
+.ico-merge .ico-merge__link { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; padding-left: 12px; font-size: var(--ik-t-ui, 13.5px); color: var(--ik-text-2, var(--text-muted)); }
+.ico-merge .ico-merge__words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ico-merge .ico-merge__kind { flex: none; font-size: var(--ik-t-meta, 12px); color: var(--ik-text-3, var(--text-faint)); }
+.ico-merge .ico-merge__none { padding: 6px 12px; font-size: var(--ik-t-ui, 13.5px); color: var(--ik-text-2, var(--text-muted)); }
+/* 2.4.0: the panel's actions wrap to a second row in a narrow sidebar instead of cutting the last ones off (five with
+   Merge into…; at 300 px even four were cut) */
+.ico-panel .ico-actions { flex-wrap: wrap; row-gap: var(--size-4-1, 4px); }
+/* 2.4.0 (INKLINERL rule 17): in Objects' pickers a row with a folder line has its icon on the name's line, not between
+   name and folder */
+.ico-pick-modal .ink-pick:has(.ink-pick__path) .ink-pick__icon { align-self: flex-start; }
