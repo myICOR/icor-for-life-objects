@@ -5,7 +5,9 @@ One kit for every ICOR for Life plugin, kept here in ICOR Objects and **copied**
 | File | What it is |
 | --- | --- |
 | `index.ts` | how a plugin reads the vault's structure: `schemaOf`, `typeOf`, `folderOf`, `stageOfFolder`, `typeColor`, `dailyFolder`, `kitFor`. It re-exports `settings.ts` |
-| `default-schema.ts` | the ICOR for Life 3.0 schema the kit falls back on |
+| `default-schema.ts` | the ICOR for Life 3.0 schema the kit falls back on: made from `scaffold-schema.json` by `tools/schema-from-scaffold.mjs`, never edited by hand |
+| `scaffold-schema.json` | the ICOR for Life scaffold's `_System/schema.json`, copied byte for byte (since kit 1.16.0) |
+| `tools/schema-from-scaffold.mjs` | refreshes both from the scaffold, and `--check` says whether the scaffold has moved on (since kit 1.16.0, see below) |
 | `settings.ts` | the settings page every plugin draws, the INKLINER way (since kit 1.1.0) |
 | `index.ts` → `typeBadge` | the type badge every plugin draws the same way (since kit 1.2.0, see below) |
 | `context.ts` | Context (since kit 1.7.0, see below): the right sidebar's tab that follows the tab in front, its one host and its parts |
@@ -20,6 +22,21 @@ One kit for every ICOR for Life plugin, kept here in ICOR Objects and **copied**
 | `roll.mjs` | rolls a kit change out to every plugin in one command: sync, version, changelog, kit pins in tests, gate, commit, push |
 | `verify.mjs` | the check each plugin runs on its copy (sync writes it into the plugin's tests, with every version's fingerprints) |
 | `versions.json` | the fingerprints (sha256) of every kit version's files and its plain-JavaScript build |
+
+## Kit 1.16.0: the default schema is made from the scaffold's
+
+The default schema had drifted from the scaffold's `_System/schema.json` (9 Dec 2026): the journal's `source` link, the conversation's `session`, `parent` and `bots` (and its description) were missing. Since 1.16.0 one command makes it, and a test keeps the two in step:
+
+```sh
+node kit/tools/schema-from-scaffold.mjs ~/projects/_w/scaffold-main/_System/schema.json           # refresh: kit/scaffold-schema.json and kit/default-schema.ts
+node kit/tools/schema-from-scaffold.mjs --check ~/projects/_w/scaffold-main/_System/schema.json   # check: fails when the scaffold has moved on
+```
+
+- `kit/scaffold-schema.json` is the scaffold's file as it is. `kit/default-schema.ts` is that schema value for value, plus what the kit keeps on purpose (`KIT_KEEPS` in the tool): `planner-item.done_here`, which ICOR Planner writes (kit 1.4.1) and the scaffold does not list. A keep the scaffold has too changes nothing.
+- `--check` without a path checks only that `default-schema.ts` is what the committed copy makes; with the scaffold's path it also compares the scaffold, value for value (a change of layout alone is not a change).
+- `test/kit-schema.test.mjs` (in Objects' `npm test`) fails when `default-schema.ts` or the schema Objects ships is anything else.
+- `node kit/sync.mjs --schema-from <schema.json>` does the same as the refresh.
+- After a refresh that changed something: raise the kit version and record it (see "Changing the kit"). Only the schema data changed in 1.16.0; the kit's code is the same. Synced into Objects only; the other plugins get it at their next roll.
 
 ## Kit 1.15.1: artifacts are made in the Workbench and kept in 10 Files/Artifacts
 
@@ -224,6 +241,8 @@ INKLINER plus what Linear does better in the small floating things (INKLINE DESI
 A recorded version never changes. Always work from the Objects repository's root (the build's output names its paths relative to it, and the fingerprint is taken of that output):
 
 ```sh
+# 0. the schema: is the scaffold's still the one the kit carries? (else refresh it, see kit 1.16.0)
+node kit/tools/schema-from-scaffold.mjs --check ~/projects/_w/scaffold-main/_System/schema.json
 # 1. change kit/…, then raise kitVersion in kit/index.ts (1.1.0 → 1.1.1, or 1.2.0 for something new)
 node kit/build.mjs            # writes kit/dist/icor-kit.js
 node kit/sync.mjs --record    # records the new version's fingerprints in kit/versions.json
@@ -254,9 +273,10 @@ node kit/sync.mjs ../icor-for-life-planner             # then for real
 
 ## Rolling a kit change out
 
-One command instead of the eleven steps per plugin (ICOR-82). After the kit change is recorded (see "Changing the kit"):
+One command instead of the eleven steps per plugin (ICOR-82). After the kit change is recorded (see "Changing the kit"), and after the schema check says the scaffold has not moved on:
 
 ```sh
+node kit/tools/schema-from-scaffold.mjs --check ~/projects/_w/scaffold-main/_System/schema.json   # FAIL: refresh, record a new kit version first
 node kit/roll.mjs --dry-run                                     # what it would do in every plugin; writes nothing
 node kit/roll.mjs --message "a click on Context lands on the new row"
 node kit/roll.mjs --only planner,focus --message "…"            # some plugins (names, aliases or manifest ids)

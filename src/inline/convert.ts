@@ -3,7 +3,7 @@ import { titleOf as titleOfFile } from "./portal";
 import type { EditorView } from "@codemirror/view";
 import { Transaction } from "@codemirror/state";
 import { isolateHistory, undo, undoDepth } from "@codemirror/commands";
-import { NestedEditor } from "./nested";
+import { NestedEditor, type ConvertEditor } from "./nested";
 import { short, toast } from "./toast";
 import type InlineObjects from "./inline";
 import { plannerApi } from "./planner";
@@ -12,7 +12,7 @@ import { taskLinkTarget } from "../task";
 import { isA, type Schema } from "../core";
 import {
 	basename, linkGone, linkIn, pickUndone, dayWordsAfter, hasField, slugify, fieldsToAdd, journalKind, lineTitle, linkMentions, retitleLinks, trimSelection, dailyDate, extractBlock, fillTemplate, journalPath, linkFieldFor, mentions, objectBody,
-	blockWithWords, fieldsChanged, taskLine, fromLink, nameFor, whenFromWords, objectPath, objectWords, pruneByNoteType, selectionParts, wordsChanged, setField, splitLine, splitNote, uniquePath, wikilinks,
+	blockWithWords, fieldsChanged, lineStillSame, madeOpens, taskLine, titledTask, fromLink, nameFor, whenFromWords, objectPath, objectWords, pruneByNoteType, selectionParts, wordsChanged, setField, splitLine, splitNote, uniquePath, wikilinks,
 } from "./logic";
 
 export interface Conversion {
@@ -65,7 +65,7 @@ export class Converter {
 	}
 
 	// The line (and its indented lines) becomes an object. `triggerStart` is where the `#` would be.
-	async convertLine(editor: Editor, file: TFile, lineNo: number, triggerStart: number, typeId: string): Promise<boolean> {
+	async convertLine(editor: ConvertEditor, file: TFile, lineNo: number, triggerStart: number, typeId: string): Promise<boolean> {
 		const lines = editor.getValue().split("\n");
 		const typed = lines[lineNo];
 		lines[lineNo] = typed!.slice(0, triggerStart).replace(/[ \t]+$/, "");
@@ -86,22 +86,29 @@ export class Converter {
 		const words = block.children.join("\n");
 		const made = typeId === "task" ? await this.makeTask(file, block.head, undefined, words) : await this.makeObject(file, typeId, title, words, all);
 		if (!made) return false;
+		// 2.1.0: the line is written only when it still says what was read before the wait (a name picked from the @ list
+		// meanwhile, or a click, used to be cut: "Priya Raman]]")
+		if (!lineStillSame(original, this.readRange(editor, from, to))) return this.changedMeanwhile(made);
 		// every conversion opens the object in place, and the cursor goes into it; a task is a link with its title
 		// (its file name carries the Planner's id, which nobody should read), opened under its line
 		const task = made.kind === "task";
 		// an open object's link carries its title (a journal entry's file name is its date and a short slug)
-		// a task made of a line with links keeps the line, links and all, and joins it at its end (ICOR-60)
+		// a task made of a line with links keeps the line, links and all, and hangs from it as every object does
+		// (ICOR-60; 2.2.0, decision 1: `words ![[task|title]]`, no "→ task" after the words)
+		const titled = !task || titledTask(parts);
 		const replacement = task ? taskLine(parts, made.link, made.shown) : parts.indent + parts.marker + `${parts.text.replace(/[ \t]+$/, "")} ![[${made.link}]]`;
 		if (task) this.plugin.noteMade(file.path, made.path);
+		// 2.2.0 (5.1): known as this type before the line is written, so it is drawn as the object from the first frame
+		this.plugin.expect(made.path, task ? "planner-item" : typeId);
 		this.drafting = { notePath: made.path, original, sourcePath: file.path }; // its tag is drawn before it is recorded
 		const view = this.apply(editor, from, to, replacement, { line: block.from, ch: replacement.length });
 		this.record(file, made, typeId, original, replacement, replacement, view);
-		this.plugin.enterNew(editor, made.path, task);
+		this.plugin.enterNew(editor, made.path, !titled);
 		return true;
 	}
 
 	// Exactly the selection becomes an object: part of a line becomes a link in the sentence, several lines an embed.
-	async convertRange(editor: Editor, file: TFile, fromOff: number, toOff: number, typeId: string): Promise<boolean> {
+	async convertRange(editor: ConvertEditor, file: TFile, fromOff: number, toOff: number, typeId: string): Promise<boolean> {
 		// only the words become the object: the spaces and punctuation around them stay in the sentence
 		const trim = trimSelection(editor.getRange(editor.offsetToPos(fromOff), editor.offsetToPos(toOff)));
 		if (trim.end > trim.start) [fromOff, toOff] = [fromOff + trim.start, fromOff + trim.end];
@@ -115,18 +122,25 @@ export class Converter {
 		}
 		const pre = editor.getLine(from.line).slice(0, from.ch);
 		const post = editor.getLine(to.line).slice(to.ch);
+		// the whole lines of the selection, as read before the wait (2.1.0)
+		const linesFrom = { line: from.line, ch: 0 };
+		const linesTo = { line: to.line, ch: editor.getLine(to.line).length };
+		const lines = editor.getRange(linesFrom, linesTo);
 		const indent = splitLine(editor.getLine(from.line)).indent;
 		const words = sp.body.join("\n");
 		// "call the broker before Friday": the day words right after the selection give the task its day
 		const made = typeId === "task" ? await this.makeTask(file, selected.split("\n")[0]!, dayWordsAfter(post) || undefined, words) : await this.makeObject(file, typeId, lineTitle(selected.split("\n")[0]!) || sp.title, words, selected);
 		if (!made) return false;
+		if (!lineStillSame(lines, this.readRange(editor, linesFrom, linesTo))) return this.changedMeanwhile(made);
 		// part of a sentence: a pill in it (the sentence still reads) and the object opened under the line;
 		// whole lines: the object opened in their place
 		// a person or a company (or a kind of one) made from words is named in the sentence: a pill, also when the name
 		// was the whole line, so writing on after it never shows the name twice (2.0.1, Tom 8 Dec)
 		const schema = this.plugin.store.schema as unknown as Schema;
 		const named = !sp.multi && (isA(schema, typeId, "person") || isA(schema, typeId, "company"));
-		const inSentence = named || (!sp.multi && (!!pre.replace(/^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/, "").trim() || !!post.trim()));
+		// 2.3.0 (review round): words inside a sentence open the peek, as a click on their pill does; whole lines open in place
+		const opens = madeOpens({ multi: sp.multi, pre, post });
+		const inSentence = named || opens === "peek";
 		const shown = made.kind === "task" && inSentence ? `|${made.words || made.title}` : made.shown; // a pill in a sentence keeps the words
 		// whole lines: the first stays as the title, with the object at its end; the rest is its body
 		const firstWords = splitLine(selected.split("\n")[0]!).text.trim();
@@ -135,19 +149,37 @@ export class Converter {
 		const replacement = inSentence || made.kind === "task" ? `[[${made.link}${bareAlias(made.link, shown)}]]` : `${before}${firstWords} ![[${made.link}]]${after}`;
 		// known as made here before the text changes, so the pill is drawn (and its object opened) at once
 		this.plugin.noteMade(file.path, made.path);
+		this.plugin.expect(made.path, made.kind === "task" ? "planner-item" : typeId); // 2.2.0 (5.1): never raw `![[…]]`
 		// the rest of the sentence stays where it is: the cursor waits at the end of the line, never inside it
 		const endLine = editor.offsetToPos(fromOff).line + replacement.split("\n").length - 1;
 		const lastLine = replacement.includes("\n") ? replacement.slice(replacement.lastIndexOf("\n") + 1) + post : editor.getLine(from.line).slice(0, from.ch) + replacement + post;
 		this.drafting = { notePath: made.path, original: selected, sourcePath: file.path };
 		const view = this.apply(editor, from, to, replacement, { line: endLine, ch: lastLine.length });
 		this.record(file, made, typeId, selected, replacement, replacement, view);
-		this.plugin.enterNew(editor, made.path, inSentence || made.kind === "task");
+		if (opens === "peek") this.plugin.peekNew(editor, made.path, made.kind === "task" ? "planner-item" : typeId);
+		else this.plugin.enterNew(editor, made.path, inSentence || made.kind === "task");
 		return true;
+	}
+
+	// The text between two places now, or null when the note no longer reaches that far.
+	private readRange(editor: ConvertEditor, from: EditorPosition, to: EditorPosition): string | null {
+		if (to.line > editor.lastLine() || from.line > to.line) return null;
+		if (to.ch > editor.getLine(to.line).length) return null;
+		return editor.getRange(from, to);
+	}
+
+	// The line changed while the object was being made: it stays exactly as the person has it now, and the object made
+	// for it goes to the trash again (nothing links to it yet). Said calmly; nothing is lost.
+	private async changedMeanwhile(made: Made): Promise<boolean> {
+		const f = this.app.vault.getAbstractFileByPath(made.path);
+		if (f instanceof TFile) await this.app.fileManager.trashFile(f);
+		new Notice("The line changed while it was being made an object, so it stays as you wrote it. Type # again to make it one.");
+		return false;
 	}
 
 	// The text change of a conversion: one undo step of its own (never joined with the typing around it), so the
 	// first ⌘Z after it undoes exactly the conversion.
-	private apply(editor: Editor, from: EditorPosition, to: EditorPosition, text: string, cursor: EditorPosition): EditorView | null {
+	private apply(editor: ConvertEditor, from: EditorPosition, to: EditorPosition, text: string, cursor: EditorPosition): EditorView | null {
 		const view = (editor as unknown) instanceof NestedEditor ? (editor as unknown as NestedEditor).view : this.plugin.viewOf(editor);
 		if (!view) {
 			editor.transaction({ changes: [{ from, to, text }], selection: { from: cursor } });

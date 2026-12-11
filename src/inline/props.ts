@@ -4,7 +4,7 @@ import type InlineObjects from "./inline";
 import { nameFor } from "./convert";
 import { dayLabel } from "../daylabel";
 import { moveToBlock, plannerApi, setTaskKind, speedyBlocksOn, type PlannerTask } from "./planner";
-import { FieldKind, matchWords, kindFor, lengthChoices, plainName, describeMinutes, fieldKind, fieldLabel, firstEmptyRow, offerNew, parseDate, parseMinutes, quickFields, summaryLine, whenFromWords, whenLabel } from "./logic";
+import { FieldKind, matchWords, nextStop, kindFor, lengthChoices, plainName, describeMinutes, fieldKind, fieldLabel, firstEmptyRow, offerNew, parseDate, parseMinutes, quickFields, summaryLine, whenFromWords, whenLabel } from "./logic";
 
 // A choice's symbol on the folded line: a journal entry's kind by what it is, any other choice a tag.
 const OPTION_ICONS: Record<string, string> = { interaction: "message-square", thought: "lightbulb", milestone: "flag", note: "sticky-note", "meeting-notes": "users", voice: "mic", photo: "image" };
@@ -28,20 +28,20 @@ interface Sugg { label: string; value: string; hint?: string; icon?: string; col
 
 // What a task may link to (its `linked_note`), read as it is, so a change in the Planner or the schema needs no change
 // here: the Planner's own list when it offers one (api.linkTypes), else the schema's link of the task type
-// (`planner-item.links.linked_note.to`, one type or several), else a project or a habit (what the Planner links today).
+// (`planner-item.links.linked_note.to`, one type or several), else a project. 2.1.0: a task never links to a habit
+// (Tom: "a task never links to a habit"), whatever a list says.
 function servesTypes(plugin: InlineObjects): string[] {
 	const api = plannerApi(plugin.app);
 	const own = typeof api?.linkTypes === "function" ? api.linkTypes() : null;
 	const fromSchema = (plugin.store.schema.types["planner-item"]?.links?.linked_note as { to?: unknown } | undefined)?.to;
-	const list = Array.isArray(own) ? own : Array.isArray(fromSchema) ? fromSchema : typeof fromSchema === "string" ? [fromSchema] : ["project", "habit"];
-	return list.filter((t): t is string => typeof t === "string" && !!plugin.store.schema.types[t]);
+	const list = Array.isArray(own) ? own : Array.isArray(fromSchema) ? fromSchema : typeof fromSchema === "string" ? [fromSchema] : ["project"];
+	return list.filter((t): t is string => typeof t === "string" && t !== "habit" && !!plugin.store.schema.types[t]);
 }
 
-// "Project or habit": the labels of the types a task may link to, in words.
-function servesLabel(plugin: InlineObjects, types: string[]): string {
-	const words = types.map((t, i) => (i === 0 ? plugin.store.label(t) : plugin.store.label(t).toLowerCase()));
-	return words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words[words.length - 1]}` : words[0] || "Linked to";
-}
+// The task's link row (2.1.0): "Project", never "Project or habit"; a task with no project counts as Operations, and
+// the empty row says so quietly.
+export const SERVES_LABEL = "Project";
+export const SERVES_EMPTY = "No project: Operations";
 
 export function hasProperties(plugin: InlineObjects, typeId: string): boolean {
 	return typeId === "planner-item" || quickFields(plugin.store.schema, typeId).length > 0;
@@ -87,7 +87,7 @@ function taskAdapter(plugin: InlineObjects, file: TFile, base: string): Adapter 
 	const all: Field[] = [
 		{ key: "when", label: "When", kind: { kind: "when" } },
 		{ key: "minutes", label: "How long", kind: { kind: "minutes" } },
-		{ key: "serves", label: servesLabel(plugin, SERVES), kind: { kind: "serves" } },
+		{ key: "serves", label: SERVES_LABEL, kind: { kind: "serves" } },
 		{ key: "kind", label: "Kind", kind: { kind: "readonly" } },
 		// a Speedy's one quiet next step: a Speedy block of its day (shallow-work routines, custom blocks)
 		{ key: "bucket", label: "Speedy block", kind: { kind: "bucket" } },
@@ -148,7 +148,7 @@ function taskAdapter(plugin: InlineObjects, file: TFile, base: string): Adapter 
 				await moveToBlock(plugin.app, file.path, b ? b.id : null, day);
 			} else if (key === "serves" && v && api.linkTask) {
 				const hit = plugin.store.fileNamed(SERVES, v);
-				if (!hit) return `no project or habit "${v}"`;
+				if (!hit) return `no project "${v}"`;
 				await api.linkTask(file.path, hit.path);
 			}
 			return null;
@@ -246,7 +246,7 @@ function placeholderFor(plugin: InlineObjects, f: Field): string {
 		const label = plugin.store.label(k.to);
 		return a(label === label.toLowerCase() || /^[A-Z][a-z]+$/.test(label) ? label.toLowerCase() : label);
 	}
-	if (k.kind === "serves") return `Add ${servesLabel(plugin, servesTypes(plugin)).toLowerCase().replace(/^/, "a ")}…`;
+	if (k.kind === "serves") return "Add a project…";
 	if (k.kind === "bucket") return "Add to a Speedy block…";
 	if (k.kind === "date" || k.kind === "when") return "Add a day…";
 	if (k.kind === "minutes") return "Add a length…";
@@ -320,7 +320,7 @@ export async function drawValueRow(plugin: InlineObjects, file: TFile, typeId: s
 
 export interface PropsHost {
 	toWords(): void; // ↓ from the last row, esc
-	toTitle(): void; // ↑ from the first row (or the summary line)
+	toLine(): void; // ↑ from the first row: the object's own line in the note (2.1.0: never a rename field in the box)
 	leaveDown(): void;
 	changed?(): void; // the place the keys mean something changed (the footer hints)
 }
@@ -373,6 +373,16 @@ export class PropsBlock {
 		this.folded = !this.folded;
 		this.tempOpen = !this.folded;
 		this.render();
+	}
+
+	// up to the object's line: properties opened only for this visit fold again
+	private leaveUp(): void {
+		if (this.tempOpen) {
+			this.tempOpen = false;
+			this.folded = true;
+			this.render();
+		}
+		this.host.toLine();
 	}
 
 	// back to the words: properties opened only for this visit fold again
@@ -488,12 +498,13 @@ export class PropsBlock {
 
 	private drawValue(f: Field, val: HTMLElement): void {
 		const vs = this.values[f.key] || [];
-		if (!vs.length) val.createSpan({ cls: "iio-prop__add", text: "Add…" });
+		if (!vs.length) val.createSpan({ cls: "iio-prop__add", text: f.kind.kind === "serves" ? SERVES_EMPTY : "Add…" });
 		for (const v of vs) this.chip(val, f, v);
 		if (f.kind.kind === "readonly") val.createSpan({ cls: "iio-prop__note", text: "change it in the Planner" });
 	}
 
-	focus(where: "first" | "last" | "firstEmpty"): void {
+	// `where`: a row by its number (the key path, 2.1.0), or by what it is
+	focus(where: "first" | "last" | "firstEmpty" | number): void {
 		if (this.folded) {
 			this.folded = false;
 			this.tempOpen = true;
@@ -501,8 +512,16 @@ export class PropsBlock {
 		}
 		if (!this.rows.length) return;
 		const filled = this.adapter.fields.map((f) => f.kind.kind === "readonly" || (this.values[f.key] || []).length > 0);
-		this.select(where === "first" ? 0 : where === "last" ? this.rows.length - 1 : firstEmptyRow(filled));
+		const last = this.rows.length - 1;
+		this.select(typeof where === "number" ? Math.max(0, Math.min(last, where)) : where === "first" ? 0 : where === "last" ? last : firstEmptyRow(filled));
 		this.el.focus();
+	}
+
+	// Is the focus (the caret) still in this block? After a save that took a moment, the focus is never taken back once
+	// the person has gone elsewhere (one caret, 2.1.0).
+	private hasFocus(): boolean {
+		const a = this.el.doc.activeElement;
+		return !!a && (a === this.el || this.el.contains(a));
 	}
 
 	private select(i: number): void {
@@ -518,13 +537,12 @@ export class PropsBlock {
 			e.preventDefault();
 			e.stopPropagation();
 		};
-		if (e.key === "ArrowUp") {
+		if (e.key === "ArrowUp" || e.key === "ArrowDown") {
 			stop();
-			if (this.sel > 0) this.select(this.sel - 1);
-			else this.host.toTitle();
-		} else if (e.key === "ArrowDown") {
-			stop();
-			if (this.sel < this.rows.length - 1) this.select(this.sel + 1);
+			// one path for the keys (2.1.0): row by row, then the body below, or the object's own line above
+			const next = nextStop({ at: "row", row: Math.max(0, this.sel), rows: this.rows.length }, e.key === "ArrowDown" ? 1 : -1);
+			if (next.to === "row") this.select(next.row);
+			else if (next.to === "line") this.leaveUp();
 			else this.back();
 		} else if (e.key === "Escape") {
 			stop();
@@ -691,8 +709,9 @@ export class PropsBlock {
 			ed.input.value = "";
 			this.fill();
 		} else if (!this.editing) {
+			const had = this.hasFocus();
 			this.render();
-			this.el.focus();
+			if (had) this.el.focus();
 		}
 		if (this.typeId === "planner-item") window.setTimeout(() => void this.refresh(), 400); // as the Planner wrote it
 		this.plugin.refresh();
@@ -701,10 +720,11 @@ export class PropsBlock {
 	private stopEdit(refocus = true): void {
 		const ed = this.editing;
 		if (!ed) return;
+		const had = this.hasFocus();
 		ed.list.remove();
 		this.editing = null;
 		this.render();
 		this.select(this.sel);
-		if (refocus) this.el.focus();
+		if (refocus && had) this.el.focus();
 	}
 }

@@ -1,4 +1,4 @@
-/* ICOR kit 1.15.1, copied from icor-for-life-objects/kit by kit/sync.mjs. Do not edit this copy: change kit/ in ICOR Objects, then sync. */
+/* ICOR kit 1.16.0, copied from icor-for-life-objects/kit by kit/sync.mjs. Do not edit this copy: change kit/ in ICOR Objects, then sync. */
 /* ICOR kit: the update guard (kit 1.12.0, 1.12.1, 1.12.2, feedback, 7 Dec 2026: before ICOR for Life 3.0 goes public, every plugin gets an
  * update guard, so the first public release already protects members from later breaking changes).
  *

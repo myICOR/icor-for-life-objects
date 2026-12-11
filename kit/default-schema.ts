@@ -1,5 +1,8 @@
-/* The schema the ICOR kit falls back on when a vault has none: _System/schema.json of ICOR for Life 3.0, made by
- * node kit/sync.mjs --schema-from <schema.json>. Data only; read it through defaultSchema(). */
+/* The schema the ICOR kit falls back on when a vault has none: _System/schema.json of the ICOR for Life scaffold,
+ * copied in kit/scaffold-schema.json. Made by node kit/tools/schema-from-scaffold.mjs <schema.json>; never edit it by
+ * hand. What the kit keeps on purpose beside the scaffold's schema (KIT_KEEPS):
+ *   planner-item.done_here: ICOR Planner 1.14.0 writes it beside done_local when a tick says done (kit 1.4.1)
+ * Data only; read it through defaultSchema(). */
 export const DEFAULT_SCHEMA: unknown = {
   "$comment": "The structure of an ICOR for Life folder: every type of note, where it lives, its fields, the values a field allows and which types its links point to. Plugins, scripts, skills and any AI read this one file. Change the structure here first. Colours: a type's `color` names a key of `palette`; a folder wears its stage's colour, and a type's own folder (its `folder`) wears its type's colour. A type's `labels` gives the words shown for a field's values (a project's `status: active` reads Started); `optional_when` names a required field a note may leave empty while another field has one of the listed values (a draft project may have no goal yet). A type's `quick` lists the fields shown while writing, two or three at most: the properties ICOR Objects offers on an object made inline in a note, the rest stay in the Properties panel. `shared` names the fields any type may carry without listing them: `from` links to the note an object was made in (a line of a daily note turned into an object), written by ICOR Objects, never required. A person's or company's `image` links to a picture in 10 Files/Images (their photo, a logo): ICOR Objects and the other plugins show it as the note's avatar wherever its type's icon would be (round for a person, a rounded square for a company); without one they show the type's icon.",
   "schema": 1,
@@ -663,6 +666,10 @@ export const DEFAULT_SCHEMA: unknown = {
         "key_element": {
           "to": "key-element",
           "many": false
+        },
+        "source": {
+          "to": "source",
+          "many": false
         }
       },
       "path": "YYYY/MM/YYYY-MM-DD_<slug>.md",
@@ -1316,7 +1323,7 @@ export const DEFAULT_SCHEMA: unknown = {
     },
     "conversation": {
       "label": "Conversation",
-      "description": "One conversation with the AI: a bot's day (one note a day, linked to the bot) or a saved chat. The bot, the notes it was asked about and the notes it worked on are links. Written by ICOR Agents as the conversation goes.",
+      "description": "One conversation with the AI: a bot's day (one note a day, linked to the bot) or a saved chat. The bot, the notes it was asked about and the notes it worked on are links. Written by ICOR Agents as the conversation goes. A nested session of a bot has its name in `session` and the conversation it was started from in `parent`; a group session has its bots in `bots`.",
       "folder": "09 AI/Conversations",
       "template": null,
       "icon": "messages-square",
@@ -1331,13 +1338,24 @@ export const DEFAULT_SCHEMA: unknown = {
         "bot",
         "provider",
         "source",
-        "session_ids"
+        "session_ids",
+        "session",
+        "parent",
+        "bots"
       ],
       "values": {},
       "links": {
         "bot": {
           "to": "bot",
           "many": false
+        },
+        "parent": {
+          "to": "conversation",
+          "many": false
+        },
+        "bots": {
+          "to": "bot",
+          "many": true
         }
       },
       "path": "YYYY/MM/YYYY-MM-DD <name>.md"

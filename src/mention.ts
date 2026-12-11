@@ -8,6 +8,8 @@ import { badgeIn } from './ui';
 import { noteTitle } from './titles';
 import { dayWords } from './days';
 import type { IndexEntry } from './vault-index';
+import type { EditorView } from '@codemirror/view';
+import { typeMenuOpen } from './inline/menu-state';
 
 type Item =
   | { kind: 'day'; day: string; hint: string }
@@ -82,6 +84,9 @@ export class MentionSuggest extends EditorSuggest<Item> {
 
   onTrigger(cursor: EditorPosition, editor: Editor, _file: TFile | null): EditorSuggestTriggerInfo | null {
     if (!this.plugin.options.mentions) return null;
+    // 2.1.0: never while the `#` type menu is open in this editor (one list at a time: the menu closes the @ list too)
+    const cm = (editor as unknown as { cm?: EditorView }).cm;
+    if (cm && typeMenuOpen(cm.state)) return null;
     const before = editor.getLine(cursor.line).slice(0, cursor.ch);
     this.baseDay = this.dayOfNote(_file);
     const t = mentionTrigger(before, (query) => this.namesSomething(query));

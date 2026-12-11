@@ -1,4 +1,4 @@
-/* ICOR kit 1.15.1, plain JavaScript (ES2022), built from kit/index.ts by kit/build.mjs. Defines `var IcorKit` and nothing else. */
+/* ICOR kit 1.16.0, plain JavaScript (ES2022), built from kit/index.ts by kit/build.mjs. Defines `var IcorKit` and nothing else. */
 "use strict";
 var IcorKit = (() => {
   var __defProp = Object.defineProperty;
@@ -941,6 +941,10 @@ var IcorKit = (() => {
           "key_element": {
             "to": "key-element",
             "many": false
+          },
+          "source": {
+            "to": "source",
+            "many": false
           }
         },
         "path": "YYYY/MM/YYYY-MM-DD_<slug>.md",
@@ -1594,7 +1598,7 @@ var IcorKit = (() => {
       },
       "conversation": {
         "label": "Conversation",
-        "description": "One conversation with the AI: a bot's day (one note a day, linked to the bot) or a saved chat. The bot, the notes it was asked about and the notes it worked on are links. Written by ICOR Agents as the conversation goes.",
+        "description": "One conversation with the AI: a bot's day (one note a day, linked to the bot) or a saved chat. The bot, the notes it was asked about and the notes it worked on are links. Written by ICOR Agents as the conversation goes. A nested session of a bot has its name in `session` and the conversation it was started from in `parent`; a group session has its bots in `bots`.",
         "folder": "09 AI/Conversations",
         "template": null,
         "icon": "messages-square",
@@ -1609,13 +1613,24 @@ var IcorKit = (() => {
           "bot",
           "provider",
           "source",
-          "session_ids"
+          "session_ids",
+          "session",
+          "parent",
+          "bots"
         ],
         "values": {},
         "links": {
           "bot": {
             "to": "bot",
             "many": false
+          },
+          "parent": {
+            "to": "conversation",
+            "many": false
+          },
+          "bots": {
+            "to": "bot",
+            "many": true
           }
         },
         "path": "YYYY/MM/YYYY-MM-DD <name>.md"
@@ -6758,7 +6773,7 @@ ${body}`;
   });
 
   // kit/index.ts
-  var kitVersion = "1.15.1";
+  var kitVersion = "1.16.0";
   var SCHEMA_PATH = "_System/schema.json";
   var DAILY_TYPE = "scratchpad";
   var LEGACY_FOLDERS = {
