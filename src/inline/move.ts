@@ -1,10 +1,11 @@
-import { Notice, TFile, editorInfoField } from "obsidian";
+import { Notice, TFile } from "obsidian";
 import type { EditorView } from "@codemirror/view";
 import { Transaction } from "@codemirror/state";
 import { isolateHistory, undo, undoDepth } from "@codemirror/commands";
 import type InlineObjects from "./inline";
 import type { ObjectRange, PortalEditor } from "./portal";
 import { insertIntoBody, removeFromBody, splitNote, withBody, type TabMove } from "./logic";
+import { hostFile } from "./host";
 
 // A line moved into an object with Tab (2.2.0, daily page objects 6.4): what ⌘Z needs to take it back out again.
 // `at`: where its text starts in the object's body; `depth`: the note's undo depth right after the move; `boxDepth`:
@@ -31,7 +32,7 @@ export class LineMover {
 	// The line (and its indented lines) `plan` into the object `o` on the line above it.
 	async into(view: EditorView, o: ObjectRange, plan: TabMove): Promise<void> {
 		const f = this.app.vault.getAbstractFileByPath(o.path);
-		if (!(f instanceof TFile) || !view.state.field(editorInfoField, false)?.file) return;
+		if (!(f instanceof TFile) || !hostFile(view.state)) return;
 		const read = (): string | null => {
 			const doc = view.state.doc;
 			if (plan.to + 1 > doc.lines) return null;

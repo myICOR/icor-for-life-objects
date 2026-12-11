@@ -409,6 +409,8 @@ export class Converter {
 			const follow = (data: string) => retitleLinks(data, r.was, r.now, ours, dated);
 			const view = this.plugin.viewFor(source);
 			if (!view || !view.state.field(editorInfoField, false)) {
+				// 2.4.1: a canvas is JSON, never rewritten as text here (Obsidian moves a canvas's links itself)
+				if (f.extension !== "md") continue;
 				const data = await this.app.vault.read(f);
 				if (follow(data) !== data) await this.app.vault.process(f, follow);
 				continue;

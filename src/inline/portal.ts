@@ -2,14 +2,14 @@ import { firstN, lettersHold, typoNotes } from "../vault-index";
 import { foldName } from "../core";
 import { Notice, Platform, Scope, TFile, editorInfoField, editorLivePreviewField, setIcon } from "obsidian";
 import { Annotation, EditorSelection, EditorState, Extension, Facet, Prec, RangeSetBuilder, StateEffect, StateField, Text, Transaction } from "@codemirror/state";
-import { Decoration, DecorationSet, EditorView, KeyBinding, ViewPlugin, ViewUpdate, WidgetType, keymap, placeholder, tooltips } from "@codemirror/view";
+import { Decoration, DecorationSet, EditorView, KeyBinding, ViewPlugin, ViewUpdate, WidgetType, keymap, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
 import { foldedRanges, indentUnit } from "@codemirror/language";
-import { autocompletion, completionStatus, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
+import { autocompletion, closeCompletion, completionStatus, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import type InlineObjects from "./inline";
 import { PropsBlock, hasProperties, today } from "./props";
 import { plannerApi } from "./planner";
-import { openTypeMenu, paneSpace, pickerOpen, typeMenuExtension } from "./typemenu";
+import { openTypeMenu, pageTooltips, pickerOpen, typeMenuExtension } from "./typemenu";
 import { NestedEditor } from "./nested";
 import { indentGuideExtension } from "../indent-guides";
 import { dayLabel, isLate } from "../daylabel";
@@ -17,6 +17,7 @@ import { keyHints, statusGlyph } from "../icor-kit";
 import { avatarInto } from "../ui";
 import { type Stop, IMAGE_OR_DAY, belowObject, frontRange, objectClick, outOfBox, shiftTabOut, splitLine, staticLines, tabIntoObject, tabStays, wikilinkAt, aixExcerpt, aixSection, atListContentStart, enterOnObjectLine, entryStop, nestKey, nestPath, nestVerdict, nextStop, onEdgeRow } from "./logic";
 import { aloneOnLine, elbowGeometry, elbowMark, titledEmbedAt, titledBefore, toggleEmphasis, markerRevealed, listContinue, linkRevealed, foldMention, nearestMention, remapOpen, unfoldMention, basename, dateMention, matchFolded, matchWords, mentionOpen, pillDay, wikilinks, sameButBlankLines, displayName, formatDate, linkFieldFor, splitNote, withBody, wordsChanged, writingEnd } from "./logic";
+import { hostFile } from "./host";
 
 export const refreshPortals = StateEffect.define<null>();
 // a pill's object, opened under its line (and folded away again)
@@ -172,8 +173,8 @@ export function objectsExtension(plugin: InlineObjects): Extension {
 	};
 	const find = (ctx: EditorState, doc: Text, fresh = false): ObjectRange[] => {
 		if (!ctx.field(editorLivePreviewField, false)) return [];
-		const from = ctx.field(editorInfoField, false)?.file?.path;
-		if (!from || !plugin.inScope(from) || inCanvas(ctx)) return [];
+		const from = hostFile(ctx)?.path;
+		if (!from || !plugin.inScope(from)) return [];
 		if (fresh || lineCache.size > 4000) lineCache.clear();
 		const out: ObjectRange[] = [];
 		// the same object written twice is two mentions, each closed on its own: counted per object, in order
@@ -209,7 +210,7 @@ export function objectsExtension(plugin: InlineObjects): Extension {
 		return out;
 	};
 
-	const baseOf = (s: EditorState) => plugin.baseDateFor(s.field(editorInfoField, false)?.file?.path || "");
+	const baseOf = (s: EditorState) => plugin.baseDateFor(hostFile(s)?.path || "");
 	const build = (doc: Text, selection: EditorSelection, objs: ObjectRange[], open: readonly number[], base = ""): DecorationSet => {
 		const sel = selection.main;
 		const decos: { from: number; to: number; d: Decoration }[] = [];
@@ -411,7 +412,7 @@ export function objectsExtension(plugin: InlineObjects): Extension {
 				this.hide();
 			}
 			hide() {
-				const from = this.view.state.field(editorInfoField, false)?.file?.path || "";
+				const from = hostFile(this.view.state)?.path || "";
 				for (const el of Array.from(this.view.contentDOM.querySelectorAll<HTMLElement>(":scope > .iio-closed-line, :scope > .iio-closed-row, :scope > .iio-titled, :scope > .iio-portal-slot"))) {
 					const next = el.nextElementSibling as HTMLElement | null;
 					if (!next || !next.matches(".internal-embed")) continue;
@@ -461,8 +462,8 @@ export function objectsExtension(plugin: InlineObjects): Extension {
 	const missingCache = new Map<string, { rel: number; len: number; link: string } | null>();
 	const missingDecos = (s: EditorState, doc: Text, selection: EditorSelection, fresh = false): DecorationSet => {
 		if (!s.field(editorLivePreviewField, false)) return Decoration.none;
-		const from = s.field(editorInfoField, false)?.file?.path;
-		if (!from || !plugin.inScope(from) || inCanvas(s)) return Decoration.none;
+		const from = hostFile(s)?.path;
+		if (!from || !plugin.inScope(from)) return Decoration.none;
 		const head = selection.main.head;
 		const out: { from: number; to: number; d: Decoration }[] = [];
 		if (fresh || missingCache.size > 4000) missingCache.clear();
@@ -545,8 +546,8 @@ export function objectsExtension(plugin: InlineObjects): Extension {
 				const el = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(".cm-hmd-internal-link");
 				if (!el || el.closest(".iio-pill, .iio-portal-slot")) return null;
 				const s = this.view.state;
-				const from = s.field(editorInfoField, false)?.file?.path;
-				if (!from || !s.field(editorLivePreviewField, false) || !plugin.inScope(from) || inCanvas(s)) return null;
+				const from = hostFile(s)?.path;
+				if (!from || !s.field(editorLivePreviewField, false) || !plugin.inScope(from)) return null;
 				let pos: number;
 				try {
 					pos = this.view.posAtDOM(el, 0);
@@ -713,7 +714,7 @@ function outerKeys(plugin: InlineObjects): KeyBinding[] {
 		}
 		for (const o of objs) {
 			if (sel.from === o.from && sel.to === o.to) {
-				const file = view.state.field(editorInfoField, false)?.file;
+				const file = hostFile(view.state);
 				if (o.portal) {
 					// an open object: its words are never lost (asked first when it was written in)
 					view.dispatch({ selection: { anchor: doc.lineAt(o.from).from } });
@@ -781,7 +782,7 @@ function outerKeys(plugin: InlineObjects): KeyBinding[] {
 	const tab = (view: EditorView): boolean => {
 		if (pickerOpen(view) || inCanvas(view.state)) return false;
 		const sel = view.state.selection.main;
-		if (!sel.empty || !view.state.field(editorInfoField, false)?.file) return false;
+		if (!sel.empty || !hostFile(view.state)) return false;
 		const doc = view.state.doc;
 		const objs = plugin.objectsField ? plugin.objectsField.read(view.state) : [];
 		// the caret waits on the line drawn past the note's last line, under an object: an empty line under it, so the
@@ -1437,7 +1438,7 @@ export class PortalEditor {
 			const to = e.relatedTarget as Node | null;
 			if (to && wrap.contains(to)) return;
 			window.setTimeout(() => {
-				if (wrap.contains(document.activeElement)) return;
+				if (wrap.contains(wrap.ownerDocument.activeElement)) return;
 				this.focusChanged(false);
 			}, 0);
 		});
@@ -1553,8 +1554,9 @@ export class PortalEditor {
 			if (then === "words")
 				for (const ms of [150, 600, 1500])
 					window.setTimeout(() => {
-						const a = document.activeElement;
-						if (a && a !== document.body && a.isConnected) return;
+						const doc = this.wrap.ownerDocument;
+						const a = doc.activeElement;
+						if (a && a !== doc.body && a.isConnected) return;
 						const p = this.plugin.portals.find((x) => x.file === file && x.outer === outer);
 						if (p && pos !== null && p.view) p.focusNow(Math.min(pos, p.view.state.doc.length));
 						else p?.focusAt("writing");
@@ -1741,7 +1743,10 @@ export class PortalEditor {
 					// below the object's line in the note; elsewhere it outdents as before
 					{ key: "Shift-Tab", run: (v) => (pickerOpen(v) ? false : this.moveOut(v)) },
 					// esc: back to the note; under a pill in a sentence, right after the pill (where the cursor was)
-					{ key: "Escape", run: (v) => (pickerOpen(v) ? false : (this.exitBack(), true)) },
+					// 2.4.1: esc stops here, so a dialog around the note (ICOR Planner's task) stays open: the box's own link list
+					// closes first; any other list open (Obsidian's, the type menu) keeps its own Escape
+					{ key: "Escape", run: (v) => (completionStatus(v.state) === "active" ? (closeCompletion(v), true) : false), stopPropagation: true },
+					{ key: "Escape", run: (v) => (pickerOpen(v) ? false : (this.exitBack(), true)), stopPropagation: true },
 					// ⌘Z here: the typing first, then (nothing left to undo here) the conversion that made this object
 					{ key: "Mod-z", run: () => (this.undoKey(), true) },
 				]),
@@ -1777,7 +1782,7 @@ export class PortalEditor {
 				const f = this.plugin.app.metadataCache.getFirstLinkpathDest(link, this.file.path);
 				return f ? this.plugin.app.vault.getResourcePath(f) : null;
 			}),
-			tooltips({ parent: document.body, tooltipSpace: paneSpace }), // the link list: above the note, inside its pane
+			pageTooltips(), // the link list: above the note, inside its pane, on its own window's page (2.4.1)
 			autocompletion({
 				override: [this.linkCompletion.bind(this)],
 				icons: false,
@@ -2607,7 +2612,8 @@ async function drawStatic(p: InlineObjects, file: TFile, typeId: string, body: H
 
 // ---- nesting (1.21.0): what is open around a place, so an object never opens inside itself ----
 
-// A note's editor inside a canvas card: inline objects stay out of it (a card is a window onto a note, 1.21.0).
+// A note's editor inside a canvas card. Since 2.4.1 inline objects work there (Tom, 11 Dec); only Tab-into-an-object
+// stays the canvas's own key there.
 export function inCanvas(state: EditorState): boolean {
 	const info = state.field(editorInfoField, false) as unknown as { containerEl?: HTMLElement } | undefined;
 	return !!info?.containerEl?.closest?.(".canvas-node");
@@ -2626,7 +2632,7 @@ export function detachedOuter(chain: string[]): EditorView {
 export function chainOf(view: EditorView): string[] {
 	const own = view.state.facet(nestChain);
 	if (own.length) return own;
-	const root = view.state.field(editorInfoField, false)?.file?.path;
+	const root = hostFile(view.state)?.path;
 	return root ? [root] : [];
 }
 

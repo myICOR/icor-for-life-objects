@@ -8,12 +8,13 @@ import { Converter } from "./convert";
 import { LineMover } from "./move";
 import { openTypeMenu, typeMenuExtension } from "./typemenu";
 import { NestedEditor, type ConvertEditor } from "./nested";
-import { ObjectRange, PortalEditor, TITLED_LINE, fold, inCanvas, mountAtLine, mountPending, foldAt, objectAt, objectsExtension, refreshPortals, unfold, unfoldAt } from "./portal";
+import { ObjectRange, PortalEditor, TITLED_LINE, fold, mountAtLine, mountPending, foldAt, objectAt, objectsExtension, refreshPortals, unfold, unfoldAt } from "./portal";
 import { PendingTypes, bodyFoldDecision, followRename, closedKey, inlineScope, madeNamed, titleFollowsLine, titledTouched, foldTarget, mentionAt, nearestMention, dailyDate, hasField, keepLast, lineTitle, linkTarget, nameFor, sameWords, setIn, slugify, wikilinks } from "./logic";
 import { today } from "./props";
 import { indentGuideExtension } from "../indent-guides";
 import type { Conversion } from "./convert";
 import { closePeek, openPeek } from "./peek";
+import { hostFile } from "./host";
 
 // What inline objects keep between restarts, in Objects' own data (`inlineState`):
 // made: what was made from which note; log: the last conversions (for "Turn back into text" after a restart);
@@ -87,7 +88,7 @@ export default class InlineObjects extends Component {
 				for (const tr of u.transactions) {
 					const kind = tr.isUserEvent("undo") ? "undo" : tr.isUserEvent("redo") ? "redo" : null;
 					if (!kind) continue;
-					const file = u.state.field(editorInfoField, false)?.file;
+					const file = hostFile(u.state);
 					if (file) void this.converter.check(file.path, u.view, kind);
 					// a line moved into an object with Tab follows its own undo step (2.2.0)
 					if (file) void this.mover.check(u.view, kind);
@@ -116,10 +117,15 @@ export default class InlineObjects extends Component {
 		// the key hints show only to someone using the keys: a moving key (arrows, esc, F2…) or a ⌘ shortcut turns
 		// them on, a mouse click off
 		const moving = /^(Arrow(Up|Down|Left|Right)|Escape|Tab|F2|Home|End|PageUp|PageDown)$/;
-		this.registerDomEvent(document, "keydown", (e: KeyboardEvent) => {
-			if (moving.test(e.key) || ((e.metaKey || e.ctrlKey) && e.key.length === 1)) document.body.addClass("iio-keys");
-		}, { capture: true });
-		this.registerDomEvent(document, "mousedown", () => document.body.removeClass("iio-keys"), { capture: true });
+		// 2.4.1: in every window, a pop-out's (ICOR Scratchpad's) too
+		const watchKeys = (doc: Document) => {
+			this.registerDomEvent(doc, "keydown", (e: KeyboardEvent) => {
+				if (moving.test(e.key) || ((e.metaKey || e.ctrlKey) && e.key.length === 1)) doc.body.addClass("iio-keys");
+			}, { capture: true });
+			this.registerDomEvent(doc, "mousedown", () => doc.body.removeClass("iio-keys"), { capture: true });
+		};
+		watchKeys(document);
+		this.registerEvent(this.app.workspace.on("window-open", (win) => watchKeys(win.doc)));
 		// renamed objects: what was open under its old name stays open under the new one
 		this.registerEvent(
 			this.app.vault.on("rename", (f, oldPath) => {
@@ -151,6 +157,7 @@ export default class InlineObjects extends Component {
 	override onunload(): void {
 		hideToast();
 		closePeek();
+		for (const p of [...this.portals]) p.wrap.ownerDocument.body.removeClass("iio-keys");
 		document.body.removeClass("iio-keys");
 		for (const p of [...this.portals]) p.destroy();
 		this.extensions.length = 0;
@@ -208,8 +215,8 @@ export default class InlineObjects extends Component {
 	// object closes (it used to move the cursor into its body, next to a nested task), an open pill closes again.
 	// Only ever the fold: a task's state is never changed here.
 	toggleInView(view: EditorView): boolean {
-		const file = view.state.field(editorInfoField, false)?.file ?? null;
-		if (!file || !this.inScope(file.path) || inCanvas(view.state)) return false;
+		const file = hostFile(view.state) ?? null;
+		if (!file || !this.inScope(file.path)) return false;
 		const objs = this.objectsField ? this.objectsField.read(view.state) : [];
 		const sel = view.state.selection.main;
 		const line = view.state.doc.lineAt(sel.head);
@@ -386,7 +393,7 @@ export default class InlineObjects extends Component {
 	// 1.21.0: in a note that is not a daily note, only an object made from that note follows its line (a line someone
 	// wrote around an embed in a project page, "See the plan ![[Roof plan]]", never renames "Roof plan").
 	private async syncTitles(view: EditorView): Promise<void> {
-		const source = view.state.field(editorInfoField, false)?.file;
+		const source = hostFile(view.state);
 		if (!source || !this.objectsField) return;
 		const daily = !!dailyDate(source.path, this.store.dailyFolder);
 		const cursorLine = view.hasFocus ? view.state.doc.lineAt(view.state.selection.main.head).number : -1;
@@ -447,14 +454,14 @@ export default class InlineObjects extends Component {
 	}
 
 	viewFor(path: string): EditorView | null {
-		for (const v of this.views) if (v.state.field(editorInfoField, false)?.file?.path === path) return v;
+		for (const v of this.views) if (hostFile(v.state)?.path === path) return v;
 		for (const p of this.portals) if (p.file.path === path && p.view) return p.view;
 		return null;
 	}
 
 	// The open object the focus is in; inside an object opened within another, the inner one.
 	focusedPortal(): PortalEditor | null {
-		const a = document.activeElement;
+		const a = activeDocument.activeElement;
 		const holding = this.portals.filter((p) => a && p.wrap.contains(a));
 		return holding.find((p) => !holding.some((q) => q !== p && p.wrap.contains(q.wrap))) || null;
 	}
@@ -491,7 +498,7 @@ export default class InlineObjects extends Component {
 	}
 
 	sourceOf(view: EditorView): string {
-		const own = view.state.field(editorInfoField, false)?.file?.path;
+		const own = hostFile(view.state)?.path;
 		if (own) return own;
 		return this.portals.find((p) => p.view === view)?.file.path || "";
 	}
@@ -508,7 +515,7 @@ export default class InlineObjects extends Component {
 
 	// The day relative words count from: a daily note's own date, else today.
 	baseDate(view: EditorView): string {
-		const path = view.state.field(editorInfoField, false)?.file?.path || "";
+		const path = hostFile(view.state)?.path || "";
 		const d = dailyDate(path, this.store.dailyFolder);
 		if (d) return d;
 		const owner = this.portals.find((p) => p.view === view);
@@ -528,7 +535,7 @@ export default class InlineObjects extends Component {
 			pos = owner.view?.state.selection.main.head ?? 0;
 			view = owner.outer;
 		}
-		const source = view.state.field(editorInfoField, false)?.file?.path;
+		const source = hostFile(view.state)?.path;
 		if (source) this.returnTo = { source, path, pos, from: this.app.workspace.getMostRecentLeaf() || undefined };
 	}
 
@@ -615,7 +622,7 @@ export default class InlineObjects extends Component {
 			this.lastMenu.push(title);
 			menu.addItem((i) => i.setTitle(title).setIcon(icon).onClick(run));
 		};
-		const source = view.state.field(editorInfoField, false)?.file?.path || "";
+		const source = hostFile(view.state)?.path || "";
 		const f = this.app.vault.getAbstractFileByPath(path);
 		const offer = this.titleOffers.get(path);
 		if (offer && !open) item(`Use the new title “${offer.now}”`, "pencil", () => this.useNewTitle(view, path));
@@ -695,7 +702,7 @@ export default class InlineObjects extends Component {
 	// Fold an open object to its pill; the cursor waits right after the pill. `pos`: a place on its mention's line, so
 	// only that mention folds when the same object is written twice (1.9.5).
 	closePortal(view: EditorView, path: string, pos?: number): void {
-		const source = view.state.field(editorInfoField, false)?.file?.path;
+		const source = hostFile(view.state)?.path;
 		const p = this.portalOf(view, path, pos);
 		void p?.flush();
 		if ((p?.unfolded && !p.titled) || !source) {
@@ -719,7 +726,7 @@ export default class InlineObjects extends Component {
 
 	// Open a folded mention again, with the cursor inside it.
 	openClosed(view: EditorView, o: ObjectRange): void {
-		const source = view.state.field(editorInfoField, false)?.file?.path;
+		const source = hostFile(view.state)?.path;
 		if (!source) return;
 		this.data.closed = setIn(this.data.closed, this.closedKey(source, o.path, o.nth), false);
 		void this.saveData(this.data);
@@ -729,7 +736,7 @@ export default class InlineObjects extends Component {
 
 	// Open a folded mention again without entering it (the caller enters it where it wants), 2.2.0.
 	reopen(view: EditorView, o: ObjectRange): void {
-		const source = view.state.field(editorInfoField, false)?.file?.path;
+		const source = hostFile(view.state)?.path;
 		if (!source) return;
 		this.data.closed = setIn(this.data.closed, this.closedKey(source, o.path, o.nth), false);
 		void this.saveData(this.data);

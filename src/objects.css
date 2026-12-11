@@ -735,6 +735,11 @@ body { --ico-day: var(--ik-glow-input, var(--color-blue)); --ico-day-text: var(-
    measurements are the attention-map mockup's preview card (3 Dec 2026): 300 wide, padding 14, gap 10, radius 14. */
 /* the typed hover card, INKLINERL (1.10.0): a floating thing, so the small float shadow and the md radius; the type on
    top, the name, two properties as the kit's rows, the first words quiet, a hairline foot */
+/* 2.4.1: a card or preview from a link in a dialog (ICOR Planner's task description) sits over the dialog */
+.popover.hover-popover.ico-over-modal {
+	z-index: var(--layer-menu, 65);
+}
+
 .popover.hover-popover.ico-card-popover {
   width: 320px; max-width: calc(100vw - 32px); min-height: 0; max-height: none; padding: 0; overflow: hidden;
   border: 0; border-radius: var(--ik-r-md, 10px);

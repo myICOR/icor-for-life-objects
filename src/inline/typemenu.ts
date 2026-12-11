@@ -1,16 +1,16 @@
-import { App, MarkdownView, TFile, getAllTags, prepareFuzzySearch } from "obsidian";
+import { App, MarkdownView, Scope, TFile, getAllTags, prepareFuzzySearch } from "obsidian";
 import { editorInfoField } from "obsidian";
-import { EditorState, Extension, Prec, StateEffect, StateField } from "@codemirror/state";
+import { Compartment, EditorState, Extension, Prec, StateEffect, StateField } from "@codemirror/state";
 import { closeCompletion, completionStatus } from "@codemirror/autocomplete";
 import { Decoration, EditorView, Tooltip, TooltipView, ViewPlugin, ViewUpdate, WidgetType, keymap, showTooltip, tooltips } from "@codemirror/view";
 import type InlineObjects from "./inline";
-import { inCodeBlock, listOwnsKeys, triggerAt } from "./logic";
+import { inCodeBlock, listOwnsKeys, placeBelowOrAbove, roomInFrame, triggerAt } from "./logic";
 import { badgeIn } from "../ui";
 import { keyHints } from "../icor-kit";
 import { plannerApi } from "./planner";
-import { inCanvas } from "./portal";
 import { menuFieldsOf, typeMenuOpen } from "./menu-state";
 import type { ConvertEditor } from "./nested";
+import { hostFile } from "./host";
 export { typeMenuOpen } from "./menu-state";
 
 // The type menu. Typing `#` at the end of a line with words opens it. The `#` and what follows are held by the
@@ -25,11 +25,92 @@ type Item =
 // `sel`: the menu is for a selection (Enter converts exactly it); `quiet`: opened by the command, Esc writes nothing.
 interface Menu { pos: number; query: string; selected: number; sel?: { from: number; to: number }; quiet?: boolean }
 
+// 2.4.1: an editor drawn in a frame (a canvas text card is an iframe): the frame, where it is on the page that holds it,
+// and its scale (the canvas's zoom). A list then opens on that page, at full size, never cut to the card.
+interface Frame {
+	el: HTMLElement;
+	rect: DOMRect;
+	scale: number;
+}
+export function frameOf(view: EditorView): Frame | null {
+	const el = view.dom.ownerDocument.defaultView?.frameElement as HTMLElement | null | undefined;
+	if (!el) return null;
+	const rect = el.getBoundingClientRect();
+	return { el, rect, scale: el.clientWidth ? rect.width / el.clientWidth : 1 };
+}
+
+// The page a list opens on: the editor's own, or the one that holds its frame.
+export function pageOf(view: EditorView): Document {
+	let doc = view.dom.ownerDocument;
+	for (let i = 0; i < 4; i++) {
+		const f = doc.defaultView?.frameElement;
+		if (!f) break;
+		doc = f.ownerDocument;
+	}
+	return doc;
+}
+
+// CodeMirror places a list in the editor's own coordinates, which mean nothing on another page: for an editor in a frame
+// the list is placed here instead, under the caret's line as the frame shows it (its place plus the canvas's zoom), or
+// above it when the window has no room below.
+// `c`: the caret's place in the editor's own coordinates, read in CodeMirror's read phase (getCoords): layout cannot be
+// read while CodeMirror writes.
+export function placeInFrame(view: EditorView, dom: HTMLElement, c: { left: number; top: number; bottom: number } | null): void {
+	const fr = frameOf(view);
+	if (!fr || !c || dom.ownerDocument === view.dom.ownerDocument) return;
+	const win = dom.ownerDocument.defaultView ?? window;
+	// inside the canvas's own pane (never over a sidebar), as paneSpace says for every list
+	const pane = (fr.el.closest(".workspace-leaf-content, .modal") || fr.el).getBoundingClientRect();
+	const at = placeBelowOrAbove({ left: fr.rect.left + c.left * fr.scale, top: fr.rect.top + c.top * fr.scale, bottom: fr.rect.top + c.bottom * fr.scale }, { width: dom.offsetWidth, height: dom.offsetHeight }, { width: Math.min(win.innerWidth, pane.right), height: win.innerHeight });
+	dom.addClass("iio-in-frame");
+	// CodeMirror writes its own position inline on each measure: fixed, in the window's coordinates, wins here
+	dom.setCssProps({ position: "fixed", left: `${at.left}px`, top: `${at.top}px`, bottom: "" });
+}
+
 // Lists open inside the editor pane they belong to (never over a sidebar), below the line or above it with a gap.
 export function paneSpace(view: EditorView): { top: number; left: number; bottom: number; right: number } {
-	const pane = (view.dom.closest(".workspace-leaf-content") || view.dom);
+	const fr = frameOf(view);
+	if (fr) {
+		const pane = fr.el.closest(".workspace-leaf-content, .modal") || fr.el;
+		const r = pane.getBoundingClientRect();
+		const win = fr.el.ownerDocument.defaultView ?? window;
+		return roomInFrame({ top: Math.max(0, r.top), left: Math.max(0, r.left), bottom: Math.min(win.innerHeight, r.bottom), right: Math.min(win.innerWidth, r.right) }, fr.rect, fr.scale);
+	}
+	// 2.4.1: an editor in a dialog (ICOR Planner's task) has the dialog's room, not only its own field's
+	const pane = view.dom.closest(".workspace-leaf-content, .modal") || view.dom;
 	const r = pane.getBoundingClientRect();
-	return { top: Math.max(0, r.top), left: Math.max(0, r.left), bottom: Math.min(window.innerHeight, r.bottom), right: Math.min(window.innerWidth, r.right) };
+	const win = view.dom.ownerDocument.defaultView ?? window;
+	return { top: Math.max(0, r.top), left: Math.max(0, r.left), bottom: Math.min(win.innerHeight, r.bottom), right: Math.min(win.innerWidth, r.right) };
+}
+
+// Menus and lists drawn on the page itself, so a narrow pane, a card or an open sidebar never cuts them off: on the page
+// of the editor's own window (2.4.1). A pop-out window (ICOR Scratchpad's, a tab dragged out) has a page of its own;
+// a menu put on the main window's page opened there, out of sight. An editor in a frame (a canvas text card) uses the
+// page that holds the frame.
+export function pageTooltips(): Extension {
+	const page = new Compartment();
+	const on = (doc: Document) => tooltips({ parent: doc.body, tooltipSpace: paneSpace });
+	return [
+		page.of(on(document)),
+		ViewPlugin.define((view) => {
+			let doc: Document = document;
+			const follow = () => {
+				const own = pageOf(view);
+				if (own === doc || !own.body) return;
+				doc = own;
+				// never inside an update: the next turn
+				window.setTimeout(() => {
+					try {
+						view.dispatch({ effects: page.reconfigure(on(own)) });
+					} catch {
+						/* the editor is gone */
+					}
+				}, 0);
+			};
+			follow();
+			return { update: follow };
+		}),
+	];
 }
 
 // Each editor with the type menu (a daily note's, an open object's own) knows how to open it.
@@ -95,7 +176,9 @@ export type MenuContext = (view: EditorView) => { editor: ConvertEditor; file: T
 
 const noteContext: MenuContext = (view) => {
 	const info = view.state.field(editorInfoField, false) as MarkdownView | undefined;
-	return info?.editor && info.file ? { editor: info.editor, file: info.file } : null;
+	// 2.4.1: a canvas text card's note is its canvas
+	const file = hostFile(view.state);
+	return info?.editor && file ? { editor: info.editor, file } : null;
 };
 
 // The type menu in a note: only in the daily notes (where inline objects are drawn); elsewhere `#` stays Obsidian's tag.
@@ -103,7 +186,7 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 	appRef = plugin.app;
 	const context: MenuContext = ctx ?? ((view) => {
 		const c = noteContext(view);
-		return c && plugin.inScope(c.file.path) && !inCanvas(view.state) ? c : null;
+		return c && plugin.inScope(c.file.path) ? c : null;
 	});
 	let tagCache: { at: number; tags: [string, number][] } | null = null;
 	const tags = (): [string, number][] => {
@@ -208,6 +291,7 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 			create: (view: EditorView): TooltipView => {
 				const dom = createDiv();
 				dom.className = "iio-menu iio-list suggestion-container";
+				let caret: { left: number; right: number; top: number; bottom: number } | null = null;
 				// for a selection (or ⌘⇧O): the filter typed shows here, at the top of the menu
 				const filter = dom.createDiv({ cls: "iio-menu__filter" });
 				const list = dom.createDiv({ cls: "suggestion" });
@@ -263,6 +347,12 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 					update: (u: ViewUpdate) => {
 						if (u.startState.field(field) !== u.state.field(field)) render(u.state);
 					},
+					// 2.4.1: in a canvas text card (a frame) the menu is moved onto the page around the card
+					getCoords: (pos: number) => {
+						caret = view.coordsAtPos(pos);
+						return caret ?? { left: 0, right: 0, top: -10000, bottom: -10000 };
+					},
+					positioned: () => placeInFrame(view, dom, caret),
 				};
 			},
 		};
@@ -280,6 +370,7 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 		view.dispatch({ effects: setMenu.of({ ...m, selected: (m.selected + d + n) % n }) });
 		return true;
 	};
+	// 2.4.1: the menu's keys stop at the editor, so a dialog around it (ICOR Planner's task) never closes on its Escape
 	const keys = keymap.of([
 		{ key: "ArrowDown", run: move(1) },
 		{ key: "ArrowUp", run: move(-1) },
@@ -290,10 +381,11 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 			run: (view) => {
 				const m = view.state.field(field);
 				if (!m) return false;
-				document.body.addClass("iio-keys"); // chosen with the keys: the object shows its key hints
+				view.dom.ownerDocument.body.addClass("iio-keys"); // chosen with the keys: the object shows its key hints
 				choose(view, current(view)[m.selected]);
 				return true;
 			},
+			stopPropagation: true,
 		},
 		{
 			key: "Tab",
@@ -311,6 +403,7 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 				commitPlain(view);
 				return true;
 			},
+			stopPropagation: true,
 		},
 		{
 			key: "Backspace",
@@ -378,6 +471,28 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 			}, 0);
 		}
 	});
+	// 2.4.1: while the menu is open its Escape is its own, also in a dialog (ICOR Planner's task): Obsidian sends a key to
+	// the newest key scope first, and a dialog's scope closed the dialog before the editor saw the key. Obsidian's own
+	// suggesters do the same.
+	const escScope = ViewPlugin.define((view) => {
+		let scope: Scope | null = null;
+		const drop = () => {
+			if (scope) plugin.app.keymap.popScope(scope);
+			scope = null;
+		};
+		const sync = () => {
+			const open = !!view.state.field(field, false);
+			if (open && !scope) {
+				scope = new Scope(plugin.app.scope);
+				scope.register([], "Escape", () => {
+					if (view.state.field(field, false)) commitPlain(view);
+					return false;
+				});
+				plugin.app.keymap.pushScope(scope);
+			} else if (!open) drop();
+		};
+		return { update: sync, destroy: drop };
+	});
 	const blur = EditorView.domEventHandlers({
 		blur: (_e, view) => {
 			if (view.state.field(field)) window.setTimeout(() => view.state.field(field) && commitPlain(view), 0);
@@ -408,8 +523,8 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 	// passes on untouched. ⌘⇧O is no key of Obsidian's or of the ICOR plugins.
 	const makeKey = keymap.of([{ key: "Mod-Shift-o", run: (view) => !!context(view) && opener(view) }]);
 	// the menu is drawn on the page itself, so a narrow pane or an open sidebar never cuts it off
-	const onPage = global ? [tooltips({ parent: document.body, tooltipSpace: paneSpace })] : [];
-	return [field, menuFieldsOf.of(field), pending, tooltip, ...onPage, register, Prec.highest(keys), Prec.high(makeKey), Prec.highest(input), watch, blur];
+	const onPage = global ? [pageTooltips()] : [];
+	return [field, menuFieldsOf.of(field), pending, tooltip, ...onPage, register, Prec.highest(keys), Prec.high(makeKey), Prec.highest(input), watch, escScope, blur];
 }
 
 class PendingWidget extends WidgetType {

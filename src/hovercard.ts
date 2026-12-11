@@ -54,10 +54,21 @@ export class TypedCards {
     const remember = (e: HoverEvent | null | undefined) => { this.last = e ? { ...e, at: Date.now() } : null; };
     const link = inst.onLinkHover, ownLink = Object.prototype.hasOwnProperty.call(inst, 'onLinkHover');
     const hover = typeof inst.onHoverLink === 'function' ? inst.onHoverLink : null, ownHover = Object.prototype.hasOwnProperty.call(inst, 'onHoverLink');
+    // 2.4.1: a link in a dialog (ICOR Planner's task description) opens its card or preview over the dialog, not behind it
+    const overModal = (parent: HoverParent, targetEl: HTMLElement | null) => {
+      if (targetEl?.closest?.('.modal-container')) parent.hoverPopover?.hoverEl?.addClass('ico-over-modal');
+    };
     inst.onLinkHover = function (this: unknown, parent, targetEl, linktext, sourcePath, state, ...rest) {
-      const own = () => link.call(this, parent, targetEl, linktext, sourcePath, state, ...rest);
+      const own = () => {
+        const r = link.call(this, parent, targetEl, linktext, sourcePath, state, ...rest);
+        overModal(parent, targetEl);
+        return r;
+      };
       try {
-        if (show(parent, targetEl, linktext, sourcePath, own)) return;
+        if (show(parent, targetEl, linktext, sourcePath, own)) {
+          overModal(parent, targetEl);
+          return;
+        }
       } catch (e) {
         console.error('ICOR Objects: the typed preview card failed; Obsidian\'s preview shows instead', e);
       }

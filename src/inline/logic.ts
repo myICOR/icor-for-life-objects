@@ -1194,9 +1194,16 @@ export function titleFollowsLine(daily: boolean, madeHere: boolean): boolean {
 // like on daily notes"): every Markdown note of the vault, journal entries, notes, projects, people and meetings alike.
 // Left out: anything that is not a Markdown note (a canvas, a base), the system and templates folders (a template's
 // embeds are placeholders), and the Planner's own task files (a task is a leaf; the Planner draws its notes itself).
+// 2.4.1 (11 Dec, Tom: "I cannot create objects inside Task descriptions … needs to become possible"): a Planner task's own
+// note is in (its description in the Planner's task page, the tray, its tab), and so is a canvas (its text cards; a
+// note on a card is a note). The Planner's week notes and routines stay its own.
 export function inlineScope(path: string, excluded: readonly string[], plannerFolder = "07 Planner"): boolean {
-	if (!/\.md$/i.test(path)) return false;
-	return !excludedPath(path, [...excluded, plannerFolder]);
+	if (!/\.(md|canvas)$/i.test(path)) return false;
+	const p = plannerFolder.replace(/\/+$/, "");
+	// in the Planner's folder only its task folders (Manual, Todoist, …): never its own files at the top (the calendar
+	// events, its README), its weeks, routines or habit check-ins
+	if (path.startsWith(p + "/") && !path.slice(p.length + 1).includes("/")) return false;
+	return !excludedPath(path, [...excluded, `${p}/Weeks`, `${p}/Routines`, `${p}/Habits`]);
 }
 
 // A line that became an object: its words, then the embed of the object at its end ("Call Paco ![[2026-12-05_call]]").
@@ -1837,4 +1844,20 @@ export function madeOpens(c: { multi: boolean; pre: string; post: string }): "pe
 	if (c.multi) return "place";
 	const before = c.pre.replace(/^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/, "").trim();
 	return before || c.post.trim() ? "peek" : "place";
+}
+
+// 2.4.1: a canvas text card is a frame. The room of a pane in the editor's own coordinates: (page − frame) / zoom.
+export function roomInFrame(pane: { top: number; left: number; bottom: number; right: number }, frame: { left: number; top: number }, scale: number): { top: number; left: number; bottom: number; right: number } {
+	const s = scale || 1;
+	return { top: (pane.top - frame.top) / s, left: (pane.left - frame.left) / s, bottom: (pane.bottom - frame.top) / s, right: (pane.right - frame.left) / s };
+}
+
+// 2.4.1: where a list goes on the page, under a line (`at`, page coordinates) with a 4 px gap, or above it when the
+// window has no room below; kept 8 px inside the window.
+export function placeBelowOrAbove(at: { left: number; top: number; bottom: number }, size: { width: number; height: number }, win: { width: number; height: number }): { left: number; top: number } {
+	const gap = 4, edge = 8;
+	const below = at.bottom + gap;
+	const top = below + size.height <= win.height - edge || at.top - gap - size.height < edge ? below : at.top - gap - size.height;
+	const left = Math.max(edge, Math.min(at.left, win.width - edge - size.width));
+	return { left, top: Math.max(edge, top) };
 }

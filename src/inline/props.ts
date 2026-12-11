@@ -354,7 +354,7 @@ export class PropsBlock {
 			const to = e.relatedTarget as Node | null;
 			if (to && this.el.contains(to)) return;
 			window.setTimeout(() => {
-				if (this.el.contains(document.activeElement)) return;
+				if (this.el.contains(this.el.ownerDocument.activeElement)) return;
 				if (this.editing) this.stopEdit(false);
 				if (this.tempOpen) {
 					this.tempOpen = false;
@@ -579,7 +579,7 @@ export class PropsBlock {
 		this.editing = { key: f.key, input, list, items: [], pick: 0 };
 		input.addEventListener("input", () => this.fill());
 		input.addEventListener("keydown", (e) => this.editKey(e));
-		input.addEventListener("blur", () => window.setTimeout(() => this.editing?.input === input && document.activeElement !== input && this.stopEdit(), 120));
+		input.addEventListener("blur", () => window.setTimeout(() => this.editing?.input === input && input.ownerDocument.activeElement !== input && this.stopEdit(), 120));
 		this.fill();
 		input.focus();
 		input.setSelectionRange(input.value.length, input.value.length);
