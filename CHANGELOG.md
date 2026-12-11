@@ -2,6 +2,14 @@
 
 All notable changes to ICOR Objects. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.4.2] - 2026-12-11
+
+Follow-ups to objects in every editor.
+
+- **A canvas text card you are not editing** shows a line that became an object as its box, as a note does, not as Obsidian's embed with the file name. A note on a canvas card too.
+- **Undo stays in its own card**: with two text cards of one canvas open, ⌘Z or the toast's Undo puts the words back into the card the object was made in.
+- **The toast** sits inside an open dialog (ICOR Planner's task), never across its edge, and above a canvas's zoom bar instead of over it.
+
 ## [2.4.1] - 2026-12-11
 
 Objects in every editor, not only in a note's own tab.

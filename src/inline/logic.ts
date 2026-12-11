@@ -1861,3 +1861,20 @@ export function placeBelowOrAbove(at: { left: number; top: number; bottom: numbe
 	const left = Math.max(edge, Math.min(at.left, win.width - edge - size.width));
 	return { left, top: Math.max(edge, top) };
 }
+
+// 2.4.2: where the toast sits: 16 px inside the bottom right of its room (the active pane), or centred at the bottom of
+// an open dialog (`centre`: clear of a dialog's side column), and lifted 8 px above any floating control there it would
+// cover (a canvas's zoom bar). Window-relative right and bottom.
+export function toastPlace(room: { left?: number; top?: number; right: number; bottom: number }, win: { width: number; height: number }, size: { width: number; height: number }, controls: readonly { left: number; top: number; right: number; bottom: number }[], centre = false): { right: number; bottom: number } {
+	const right = centre && room.left !== undefined ? Math.max(16, Math.round(win.width - (room.left + room.right) / 2 - size.width / 2)) : Math.max(16, win.width - room.right + 16);
+	let bottom = Math.max(16, win.height - room.bottom + 16);
+	for (let i = 0; i < 3; i++) {
+		const box = { left: win.width - right - size.width, right: win.width - right, top: win.height - bottom - size.height, bottom: win.height - bottom };
+		const hit = controls.find((c) => c.left < box.right && c.right > box.left && c.top < box.bottom && c.bottom > box.top);
+		if (!hit) break;
+		bottom = win.height - hit.top + 8;
+	}
+	// never above its room's top (a tall control in a short pane)
+	if (room.top !== undefined) bottom = Math.min(bottom, Math.max(16, win.height - room.top - size.height - 16));
+	return { right, bottom };
+}
