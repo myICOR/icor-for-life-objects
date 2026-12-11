@@ -11,16 +11,18 @@ import { objectLineTargets, pieceOf, planLines, splitItem } from "./reading-core
 // A post-processor on the daily note's own sections (public API); the box's words are rendered by a
 // MarkdownRenderChild that lives as long as the section and draws again when the object changes.
 export function drawReading(inline: InlineObjects, el: HTMLElement, ctx: MarkdownPostProcessorContext): void {
-	if (!inline.inScope(ctx.sourcePath)) return;
+	// 2.4.2: a canvas card too (a text card read, a note on a card), as in its editor since 2.4.1. A text card renders
+	// with no source path: its canvas is the note.
+	const host = (ctx as unknown as { containerEl?: HTMLElement }).containerEl;
+	const source = ctx.sourcePath || canvasPathOf(inline, host ?? el);
+	if (!inline.inScope(source)) return;
 	// 1.21.0: in every note; inside a box's words the same as in the note (task rows, pills, boxes), never a box of a
 	// note inside itself and never deeper than MAX_NEST (a quiet row with "Open" instead)
-	const host = (ctx as unknown as { containerEl?: HTMLElement }).containerEl;
-	if (el.closest(".canvas-node") || host?.closest?.(".canvas-node")) return;
-	const chain = readChain(el, ctx.sourcePath);
+	const chain = readChain(el, source);
 	// task rows last: a row takes away the line break beside it, which the boxes below still need to find the lines
-	const rows = () => taskRowsIn(inline, el, ctx.sourcePath, inline.baseDateFor(chain[0] || ctx.sourcePath));
-	pills(inline, el, ctx.sourcePath);
-	missingTags(inline, el, ctx.sourcePath);
+	const rows = () => taskRowsIn(inline, el, source, inline.baseDateFor(chain[0] || source));
+	pills(inline, el, source);
+	missingTags(inline, el, source);
 	const embeds = Array.from(el.querySelectorAll<HTMLElement>(".internal-embed"));
 	if (!embeds.length) return void rows();
 	// which mention of an object each line is (the closed memory counts them one by one): the lines above this section
@@ -28,7 +30,7 @@ export function drawReading(inline: InlineObjects, el: HTMLElement, ctx: Markdow
 	const before = info ? objectLineTargets(info.text.split("\n").slice(0, info.lineStart)) : [];
 	const counted = new Map<string, number>();
 	const nthOf = (path: string): number => {
-		if (!counted.has(path)) counted.set(path, before.filter((t) => inline.store.resolve(t, ctx.sourcePath)?.path === path).length);
+		if (!counted.has(path)) counted.set(path, before.filter((t) => inline.store.resolve(t, source)?.path === path).length);
 		const n = counted.get(path)!;
 		counted.set(path, n + 1);
 		return n;
@@ -36,9 +38,9 @@ export function drawReading(inline: InlineObjects, el: HTMLElement, ctx: Markdow
 	const objectOf = (e: Element): { file: TFile; type: string } | null => {
 		if (!e.matches(".internal-embed")) return null;
 		const target = (e.getAttribute("src") || "").split(/[#^|]/)[0]?.trim() || "";
-		const file = target ? inline.store.resolve(target, ctx.sourcePath) : null;
+		const file = target ? inline.store.resolve(target, source) : null;
 		const type = file ? inline.store.typeOf(file) : null;
-		return file && type && file.path !== ctx.sourcePath ? { file, type } : null;
+		return file && type && file.path !== source ? { file, type } : null;
 	};
 	const containers = new Set<HTMLElement>();
 	for (const e of embeds) if (e.parentElement && /^(P|LI)$/.test(e.parentElement.tagName) && objectOf(e)) containers.add(e.parentElement);
@@ -82,11 +84,11 @@ export function drawReading(inline: InlineObjects, el: HTMLElement, ctx: Markdow
 			// until ⌘. opens it); opened here it stays open while the app runs (1.21.0)
 			const inner = chain.length > 1;
 			const openKey = `${chain.join("\u0000")}\u0000${obj.file.path}\u0000${nth}`;
-			const closed = inner ? !readOpen.has(openKey) : inline.isClosed(ctx.sourcePath, obj.file.path, nth);
+			const closed = inner ? !readOpen.has(openKey) : inline.isClosed(source, obj.file.path, nth);
 			const box = createDiv({ cls: "iio-read" + (closed ? " is-closed" : ""), attr: { "data-path": obj.file.path } });
 			box.style.setProperty("--iio-type", inline.store.color(obj.type));
 			box.style.setProperty("--iio-glyph", inline.store.glyph(obj.type));
-			ctx.addChild(new ReadBox(inline, box, obj.file, obj.type, words, shown, closed, ctx.sourcePath, nth, [...chain, obj.file.path], inner ? openKey : ""));
+			ctx.addChild(new ReadBox(inline, box, obj.file, obj.type, words, shown, closed, source, nth, [...chain, obj.file.path], inner ? openKey : ""));
 			out.push(box);
 			embed.remove();
 		}
@@ -102,6 +104,17 @@ export function drawReading(inline: InlineObjects, el: HTMLElement, ctx: Markdow
 
 // A line that became an object whose note is gone: a quiet "not found" at the end of its words, as in editing view,
 // never Obsidian's "not created yet" card (1.21.0). An embed alone on its line stays Obsidian's.
+// The canvas a card sits on (2.4.2): the canvas view that holds it.
+function canvasPathOf(inline: InlineObjects, el: HTMLElement): string {
+	const node = el.closest?.(".canvas-node");
+	if (!node) return "";
+	for (const leaf of inline.app.workspace.getLeavesOfType("canvas")) {
+		const v = leaf.view as unknown as { containerEl?: HTMLElement; file?: TFile | null };
+		if (v.containerEl?.contains(node)) return v.file?.path ?? "";
+	}
+	return "";
+}
+
 function missingTags(inline: InlineObjects, el: HTMLElement, source: string): void {
 	for (const e of Array.from(el.querySelectorAll<HTMLElement>(".internal-embed"))) {
 		if (e.closest(".iio-read__body")) continue;

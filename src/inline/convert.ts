@@ -196,6 +196,15 @@ export class Converter {
 	// The conversions whose text change is still the last undo step where they were made (runtime only).
 	private fresh = new Map<Conversion, { view: EditorView; depth: number }>();
 
+	// 2.4.2: the editor a conversion was made in, while it is still on the page; else any editor of its note. Two text
+	// cards of one canvas share the canvas's path: an undo stays in the card it was made in.
+	private viewOf(c: Conversion): EditorView | null {
+		const own = this.fresh.get(c)?.view;
+		// still on the page and still showing that note (a tab keeps its editor when another note opens in it)
+		if (own && own.dom.isConnected && this.plugin.sourceOf(own) === c.sourcePath) return own;
+		return this.plugin.viewFor(c.sourcePath);
+	}
+
 	private record(file: TFile, made: Made, typeId: string, original: string, replacement: string, core = replacement, view: EditorView | null = null): void {
 		this.conversions.push({
 			sourcePath: file.path, notePath: made.path, title: made.title, kind: made.kind, typeId, original, replacement, core, baseline: made.text, live: true,
@@ -269,7 +278,7 @@ export class Converter {
 	// Undo of the undo: the object back from the trash, in place of its words.
 	async restore(c: Conversion): Promise<void> {
 		if (c.live) return;
-		const view = this.plugin.viewFor(c.sourcePath);
+		const view = this.viewOf(c);
 		if (!view) return void new Notice("Open the note the object was made in to bring it back.");
 		if (!this.app.vault.getAbstractFileByPath(c.notePath) && c.lastContent !== undefined) await this.app.vault.create(c.notePath, c.lastContent);
 		const doc = view.state.doc.toString();
@@ -286,7 +295,7 @@ export class Converter {
 	// Turn a conversion back into the words it came from (the Undo button, ⌘Z after the fact, the right-click menu).
 	async undoRecord(c: Conversion): Promise<void> {
 		if (!c.live) return;
-		const view = this.plugin.viewFor(c.sourcePath);
+		const view = this.viewOf(c);
 		if (!view) return void new Notice("Open the note the object was made in to undo it.");
 		const doc = view.state.doc.toString();
 		let core = c.core || c.replacement;
@@ -742,7 +751,7 @@ export class Converter {
 			toast(c.kind === "task" ? "Back to text. The task is in the trash." : `Back to text. The ${this.what(c)} is in the trash.`, { label: "Undo", run: () => void this.restore(c) });
 			return;
 		}
-		const view = this.plugin.viewFor(c.sourcePath);
+		const view = this.viewOf(c);
 		const ok = await choose(this.app, "Undo and keep your words in the note?", "The object's fields will be removed. Everything you wrote inside comes back under the line.", "Undo", "Keep the object");
 		const doc = view?.state.doc.toString() ?? "";
 		const original = c.original.replace(/[ \t]+$/, "");
