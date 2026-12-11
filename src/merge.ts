@@ -7,7 +7,7 @@ import { inDailyFolder, noun } from './core';
 import { actionBar, button, inkRoot, objectsPicker } from './ui';
 import {
   appendMerged, canMergeInto, combineFields, knownFields, mergedHeading, mergedIntro, retargetCanvas, retargetProp,
-  linkWords, retargetText, undoPlan, type LinkChange, type MergeRecord, type Retarget,
+  linkWords, linkingNotes, retargetText, undoPlan, type LinkChange, type MergeRecord, type Retarget,
 } from './merge-core';
 
 /* Merge into… (2.4.0): one object merged into another. The rules are in merge-core.ts; here they meet the vault: the
@@ -18,12 +18,10 @@ const UNDO_FILE = 'merge-undo.json';
 interface NoteChange { file: TFile; changes: LinkChange[] }
 interface Plan {
   source: TFile; target: TFile; date: string; heading: string;
-  /** notes whose links change (not the source, not the target, never a daily note) */
+  /** notes whose links change (not the source, not the target; daily notes too, since 2.4.3) */
   notes: NoteChange[];
   /** the target's own links to the source */
   inTarget: LinkChange[];
-  /** daily notes that link to the source: left as they are */
-  daily: { file: TFile; count: number }[];
   canvases: { file: TFile; count: number }[];
   /** the target's properties after the merge, the ones that change, and the source's noted under the merged heading */
   fm: Record<string, unknown>; changed: string[]; noted: [string, unknown][];
@@ -76,18 +74,16 @@ export class Merger {
   async plan(source: TFile, target: TFile): Promise<Plan> {
     const { app } = this, store = this.plugin.store, s = store.schema;
     const date = today(), heading = mergedHeading(source.basename, date);
-    const notes: NoteChange[] = [], daily: Plan['daily'] = [], canvases: Plan['canvases'] = [];
-    for (const [path, to] of Object.entries(app.metadataCache.resolvedLinks)) {
-      const n = to[source.path];
-      if (!n || path === source.path || path === target.path || !path.endsWith('.md')) continue;
+    const notes: NoteChange[] = [], canvases: Plan['canvases'] = [];
+    // Tom, 11 Dec 2026: a merge updates the daily notes too; it is the person's own change, shown in the preview first
+    for (const path of linkingNotes(app.metadataCache.resolvedLinks, source.path, target.path)) {
       const f = app.vault.getAbstractFileByPath(path);
       if (!(f instanceof TFile)) continue;
-      if (inDailyFolder(path, this.plugin.dailyFolder)) { daily.push({ file: f, count: n }); continue; }
       const { changes } = retargetText(await app.vault.cachedRead(f), this.retarget(source, target, path));
       if (changes.length) notes.push({ file: f, changes });
     }
     for (const f of app.vault.getFiles()) {
-      if (f.extension !== 'canvas' || inDailyFolder(f.path, this.plugin.dailyFolder)) continue;
+      if (f.extension !== 'canvas') continue;
       const text = await app.vault.cachedRead(f);
       if (!text.includes(source.path)) continue;
       const r = retargetCanvas(text, source.path, target.path);
@@ -107,8 +103,7 @@ export class Merger {
     };
     const res = combineFields(map(tFm, rt), map(sFm, rs), { known, many, sourceName: source.basename, targetName: target.basename, isSelf, sourceType: sType, targetType: tType });
     notes.sort((a, b) => a.file.path.localeCompare(b.file.path));
-    daily.sort((a, b) => a.file.path.localeCompare(b.file.path));
-    return { source, target, date, heading, notes, inTarget, daily, canvases, ...res };
+    return { source, target, date, heading, notes, inTarget, canvases, ...res };
   }
 
   async preview(source: TFile, target: TFile) {
@@ -233,7 +228,6 @@ class MergeModal extends Modal {
     inkRoot(this.modalEl);
     this.setTitle(`Merge “${src}” into “${tgt}”`);
     const links = p.notes.reduce((n, x) => n + x.changes.length, 0) + p.inTarget.length;
-    const what = this.plugin.store.label(this.plugin.store.typeOf(p.target)).toLowerCase();
 
     const list = this.contentEl.createEl('ul', { cls: 'ico-modal__desc ico-retype' });
     list.createEl('li', { text: 'Its text moves over word for word, under a heading of its own.' });
@@ -270,21 +264,9 @@ class MergeModal extends Modal {
     };
     const count = (n: number) => `${n} ${n === 1 ? 'link' : 'links'}`;
     if (p.inTarget.length) row(`${tgt} (itself)`, count(p.inTarget.length), p.inTarget);
-    const title = (f: TFile) => noteTitle(this.app, this.plugin.store, f);
+    const title = (f: TFile) => /^\d{4}-\d{2}-\d{2}$/.test(f.basename) ? dayLabel(f.basename) : noteTitle(this.app, this.plugin.store, f);
     for (const n of p.notes) row(title(n.file), count(n.changes.length), n.changes);
     for (const c of p.canvases) row(c.file.basename, `${c.count} ${c.count === 1 ? 'card' : 'cards'} on the canvas`, []);
-
-    if (p.daily.length) {
-      const n = p.daily.reduce((x, d) => x + d.count, 0);
-      const d = sec('Left as they are', `${count(n)} in ${p.daily.length} daily ${p.daily.length === 1 ? 'note' : 'notes'}`);
-      d.createDiv({ cls: 'ico-modal__desc', text: `Daily notes are never changed. Their links will no longer open a note; search still finds the ${what} by its old name.` });
-      const dl = d.createDiv({ cls: 'ico-merge__list ico-merge__list--short' });
-      for (const x of p.daily) {
-        const top = dl.createDiv({ cls: 'ico-merge__note' }).createDiv({ cls: 'ico-merge__name' });
-        top.createSpan({ text: /^\d{4}-\d{2}-\d{2}$/.test(x.file.basename) ? dayLabel(x.file.basename) : x.file.basename });
-        top.createSpan({ cls: 'ico-merge__count', text: count(x.count) });
-      }
-    }
 
     // Enter merges, but never the Enter that chose the target (still held, or its key repeat): the preview is read first
     this.openedAt = Date.now();

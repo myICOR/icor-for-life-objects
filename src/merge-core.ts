@@ -155,6 +155,15 @@ export function retargetProp(v: unknown, r: Retarget): unknown {
   return v.replace(/(!?)\[\[([^[\]\n]+?)\]\]/g, (all: string, bang: string, body: string) => wiki(bang === '!', body, r, true, false) ?? all);
 }
 
+/** The notes whose links a merge changes: every Markdown note that links to the source (daily notes too, since 2.4.3:
+ *  a merge the person starts is their own change), except the source and the target, which the merge writes itself. */
+export function linkingNotes(resolved: Record<string, Record<string, number>>, source: string, target: string): string[] {
+  return Object.entries(resolved)
+    .filter(([path, to]) => (to[source] ?? 0) > 0 && path !== source && path !== target && path.endsWith('.md'))
+    .map(([path]) => path)
+    .sort((a, b) => a.localeCompare(b));
+}
+
 /** A note's body: its text after the properties, without the blank lines at its start. */
 export function bodyOf(text: string): string {
   return text.slice(frontmatterEnd(text)).replace(/^(\s*\n)+/, '');

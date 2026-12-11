@@ -1261,8 +1261,6 @@ body.ico-typed-on a.internal-link[data-ico-type].has-ico-avatar.is-square-avatar
 .ico-merge .ico-merge__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: var(--ik-t-ui, 13.5px); font-weight: 600; color: var(--ik-text-1, var(--text-normal)); }
 .ico-merge .ico-merge__count { flex: none; font-size: var(--ik-t-meta, 12px); font-weight: 400; color: var(--ik-text-3, var(--text-faint)); }
 .ico-merge .ico-merge__list { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; border: 1px solid var(--ik-hairline, var(--background-modifier-border)); border-radius: var(--ik-r-row, 8px); padding: 4px 0; }
-.ico-merge .ico-merge__list--short { max-height: 140px; border: 0; padding: 0; }
-.ico-merge .ico-merge__list--short .ico-merge__note { padding: 0; }
 .ico-merge .ico-merge__note { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; }
 .ico-merge .ico-merge__note + .ico-merge__note { border-top: 1px solid var(--ik-hairline, var(--background-modifier-border)); }
 .ico-merge .ico-merge__name { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: var(--ik-t-ui, 13.5px); color: var(--ik-text-1, var(--text-normal)); }
