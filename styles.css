@@ -2061,6 +2061,11 @@ body { --ico-day: var(--ik-glow-input, var(--color-blue)); --ico-day-text: var(-
    measurements are the attention-map mockup's preview card (3 Dec 2026): 300 wide, padding 14, gap 10, radius 14. */
 /* the typed hover card, INKLINERL (1.10.0): a floating thing, so the small float shadow and the md radius; the type on
    top, the name, two properties as the kit's rows, the first words quiet, a hairline foot */
+/* 2.4.1: a card or preview from a link in a dialog (ICOR Planner's task description) sits over the dialog */
+.popover.hover-popover.ico-over-modal {
+	z-index: var(--layer-menu, 65);
+}
+
 .popover.hover-popover.ico-card-popover {
   width: 320px; max-width: calc(100vw - 32px); min-height: 0; max-height: none; padding: 0; overflow: hidden;
   border: 0; border-radius: var(--ik-r-md, 10px);
@@ -2855,8 +2860,9 @@ body .iio-strip input[type="text"].iio-field__input:focus-visible {
 	color: var(--text-muted);
 }
 
+/* 2.4.1: lists sit on the menu layer, as Obsidian's own suggestions do: over a dialog too (ICOR Planner's task) */
 .cm-tooltip.iio-portal-tip {
-	z-index: var(--layer-popover);
+	z-index: var(--layer-menu, 65);
 	padding: 4px;
 	color: var(--text-normal);
 	box-shadow: var(--shadow-s);
@@ -2923,7 +2929,12 @@ body .iio-strip input[type="text"].iio-field__input:focus-visible {
 	max-height: 360px;
 	display: flex;
 	flex-direction: column;
-	z-index: var(--layer-popover);
+	z-index: var(--layer-menu, 65);
+}
+
+/* 2.4.1: the menu of a canvas text card (a frame) is placed on the page around the card, in window coordinates */
+.iio-menu.suggestion-container.iio-in-frame {
+	position: fixed;
 }
 
 .iio-menu .suggestion {
@@ -5808,6 +5819,11 @@ body .iio-portal-slot > .iio-portal.is-unfolded.is-active:not(.is-titled) {
 	box-shadow: var(--ik-float-sm, var(--shadow-s)), 0 0 0 1px var(--ik-border, var(--background-modifier-border));
 	color: var(--ik-text, var(--text-normal));
 	animation: ik-float-in var(--ik-quick, 140ms ease) both;
+}
+
+/* 2.4.1: a peek opened from an editor in a dialog (ICOR Planner's task) sits over the dialog */
+.iio-peek.is-over-modal {
+	z-index: var(--layer-menu, 65);
 }
 
 .iio-peek__head {

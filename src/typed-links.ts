@@ -1,10 +1,11 @@
-import { App, MarkdownPostProcessorContext, editorInfoField, editorLivePreviewField, getIcon } from 'obsidian';
+import { App, MarkdownPostProcessorContext, editorLivePreviewField, getIcon } from 'obsidian';
 import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view';
 import { RangeSetBuilder } from '@codemirror/state';
 import type { SchemaStore } from './vaultschema';
 import { linkDay, type Days } from './days';
 import { typeLight, type Place } from './core';
 import { avatarShapeIn, avatarSrc, type KitSchema } from './icor-kit';
+import { hostFile } from './inline/host';
 
 /** A link's picture, when the note it points to wears one (a person's or a company's `image`, 1.22.0): its URL and its
  *  shape, for the glyph in front of the link's words. Null: the type's icon. */
@@ -107,7 +108,7 @@ export function typedLinkEditor(app: App, store: SchemaStore, days: Days) {
     update(u: ViewUpdate) { if (u.docChanged || u.viewportChanged || u.focusChanged || u.selectionSet) this.decorations = this.build(u.view); }
     build(view: EditorView): DecorationSet {
       const b = new RangeSetBuilder<Decoration>();
-      const file = view.state.field(editorInfoField, false)?.file;
+      const file = hostFile(view.state);
       if (!file) return b.finish();
       for (const { from, to } of view.visibleRanges) {
         const text = view.state.doc.sliceString(from, to);

@@ -2,6 +2,16 @@
 
 All notable changes to ICOR Objects. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.4.1] - 2026-12-11
+
+Objects in every editor, not only in a note's own tab.
+
+- **In ICOR Planner's task description**, in the task dialog and in the tray: `#` at a line's end opens the type menu, "Make this an object…" and the per-type commands turn a line into an object, and the new object links the task in `from`, as one made from a daily note links that note. `@`, typed links and hover cards work there as in a note. A task's own note is no longer left out; the Planner's week notes and routines still are.
+- **In canvas cards**: a text card or a note on a card works like a note (the type menu, lines into objects, open objects). Only Tab into an object stays the canvas's own key there.
+- **In pop-out windows** (ICOR Scratchpad's window, a tab dragged out): the type menu, the link list, the toast and the key hints open in that window, not in the main one.
+- **Over a dialog**: the type menu, the link list and a peek sit over it (the menu layer, as Obsidian's own suggestions do), with the dialog's room to open in.
+- **For the other ICOR plugins**: `api.editorExtensions()`, Objects' editor kit for an editor a plugin puts in its own page. Today it makes block ids (`^mgneu9`) quiet: hidden, except on the line the cursor is on. ICOR Planner 2.0.6 uses it for the task description.
+
 ## [2.4.0] - 2026-12-11
 
 Merge one object into another, and every link follows.

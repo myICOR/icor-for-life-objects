@@ -1,12 +1,12 @@
 import { setIcon } from "obsidian";
 
-// One short sentence at the bottom right of the window (INKLINE toast), with an Undo when the outcome can be
+// One short sentence at the bottom right of the window (INKLINE toast; 2.4.1: the window you work in, a pop-out too), with an Undo when the outcome can be
 // reversed. It stays 10 seconds, and as long as the pointer rests on it. A new one replaces the last.
 let current: { el: HTMLElement; timer: number } | null = null;
 
 export function toast(text: string, action?: { label: string; run: () => void }, ms = 10_000): void {
 	hideToast();
-	const el = document.body.createDiv({ cls: "iio-toast", attr: { role: "status", "aria-live": "polite", "data-ink-plugin": "icor-inline-objects" } });
+	const el = activeDocument.body.createDiv({ cls: "iio-toast", attr: { role: "status", "aria-live": "polite", "data-ink-plugin": "icor-inline-objects" } });
 	setIcon(el.createSpan({ cls: "iio-toast__icon" }), action ? "check" : "info");
 	el.createSpan({ cls: "iio-toast__text", text });
 	if (action) {
@@ -19,17 +19,17 @@ export function toast(text: string, action?: { label: string; run: () => void },
 		});
 	}
 	// at the bottom right of the note's own pane: clear of the sidebars
-	const pane = document.querySelector<HTMLElement>(".workspace-leaf.mod-active .view-content");
+	const pane = activeDocument.querySelector<HTMLElement>(".workspace-leaf.mod-active .view-content");
 	if (pane) {
 		const r = pane.getBoundingClientRect();
-		el.style.right = `${Math.max(16, window.innerWidth - r.right + 16)}px`;
-		el.style.bottom = `${Math.max(16, window.innerHeight - r.bottom + 16)}px`;
+		el.style.right = `${Math.max(16, activeWindow.innerWidth - r.right + 16)}px`;
+		el.style.bottom = `${Math.max(16, activeWindow.innerHeight - r.bottom + 16)}px`;
 	}
 	// never over the object at the note's end: the note scrolls up just enough to clear it
 	window.requestAnimationFrame(() => {
 		const t = el.getBoundingClientRect();
-		const scroller = document.querySelector<HTMLElement>(".workspace-leaf.mod-active .cm-scroller");
-		const boxes = Array.from(document.querySelectorAll<HTMLElement>(".workspace-leaf.mod-active .iio-portal, .workspace-leaf.mod-active .cm-line.iio-titled"));
+		const scroller = activeDocument.querySelector<HTMLElement>(".workspace-leaf.mod-active .cm-scroller");
+		const boxes = Array.from(activeDocument.querySelectorAll<HTMLElement>(".workspace-leaf.mod-active .iio-portal, .workspace-leaf.mod-active .cm-line.iio-titled"));
 		let over = 0;
 		for (const b of boxes) {
 			const r = b.getBoundingClientRect();
@@ -54,7 +54,8 @@ export function short(title: string, max = 34): string {
 export function hideToast(): void {
 	if (!current) return;
 	window.clearTimeout(current.timer);
+	const doc = current.el.ownerDocument;
 	current.el.remove();
 	current = null;
-	document.querySelectorAll<HTMLElement>(".cm-scroller").forEach((s) => s.style.removeProperty("padding-bottom"));
+	doc.querySelectorAll<HTMLElement>(".cm-scroller").forEach((s) => s.style.removeProperty("padding-bottom"));
 }

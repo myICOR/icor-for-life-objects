@@ -1,4 +1,4 @@
-import { Platform, TFile, editorInfoField } from "obsidian";
+import { Platform, TFile } from "obsidian";
 import { undo, undoDepth } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
 import type InlineObjects from "./inline";
@@ -6,6 +6,7 @@ import { PortalEditor, chainOf, detachedOuter, titleOf } from "./portal";
 import { pickerOpen } from "./typemenu";
 import { peekKey, peekPlace } from "./logic";
 import { keyHints, typeBadge, type KitSchema } from "../icor-kit";
+import { hostFile } from "./host";
 
 // ---- the peek (2.3.0, daily page objects round 3, 7.3 / decision 2) ----
 // A plain click on an object inside a line (a pill made from words, a [[mention]] of a typed note) shows the object over
@@ -57,6 +58,7 @@ export class Peek {
 		const title = titleOf(plugin, file, "");
 		const label = plugin.store.label(typeId) || (typeId === "planner-item" ? "Task" : "");
 		this.host = doc.body.createDiv({ cls: "iio-peek", attr: { role: "dialog", "aria-label": `${title}, ${label}`, "data-ink-plugin": "icor-inline-objects" } });
+		if (back.dom.closest(".modal-container")) this.host.addClass("is-over-modal");
 		this.host.style.setProperty("--iio-type", plugin.store.color(typeId));
 		this.host.style.setProperty("--iio-glyph", plugin.store.glyph(typeId));
 		// the head: the type's badge, the name, Open with its key on it (⌘↵): the key is said once, on the button, never
@@ -153,7 +155,7 @@ export class Peek {
 
 // The note an editor belongs to: the daily note itself, or the object a box shows.
 function sourceOf(view: EditorView): string {
-	const own = view.state.field(editorInfoField, false)?.file?.path;
+	const own = hostFile(view.state)?.path;
 	if (own) return own;
 	return view.dom.closest<HTMLElement>(".iio-portal[data-path]")?.dataset.path || "";
 }

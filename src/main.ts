@@ -37,6 +37,7 @@ import { updateGuard, type BreakingChange, type UpdateGuard } from './icor-kit';
 import { DAILY_TYPE, isTemporaryName, closedDefaults, contextHost, coreDailyFolder, folderIn, freshNotes, nameSleepingTabs, typeColorIn, untitledName, type ContextPartHandle, type FreshHandle, type KitSchema } from './icor-kit';
 import { startContextParts } from './context-parts';
 import { CHANGE_TYPE_TITLE, OBJECTS_BASE, dayKey, inboxFolder, lineCommandName, linkPrompt, linkedInField, PLACES, aNoun, addLink, dailyFolderFor, defaultJournalType, UNTYPED_NOTE_COMMAND, newTypeCommandId, OWN_LINE_COMMANDS, bodyLinkTargets, entryTitle, goalFields, withOriginal, inDailyFolder, isA, lineLinks, linkLabel, prefillLinks, withoutCarried, nounPlural, skillsFolderFor, lookClasses, creatableTypes, lineTitle, madeInFolderAfter, madeInPath, noun, pluralLabel, typeLight, withParent } from './core';
+import { editorKit, type EditorKitRequest } from './editor-kit';
 
 export interface ObjectsOptions {
   schemaPath: string;
@@ -107,6 +108,11 @@ export interface ObjectsApi {
   open(view?: 'connections' | 'table', o?: { type?: string }): Promise<void>;
   openConnections(): Promise<void>;
   openTable(type?: string): Promise<void>;
+  /** 2.4.1: Objects' editor kit for an editor another plugin puts in its own page (ICOR Planner's task description). An
+   *  editor made from Obsidian's own markdown editor already has everything Objects registers (`@`, `#` and "Make this an
+   *  object…", typed links, hover cards, open objects); add these to it too: today quiet block ids. Feature-detect it and
+   *  check `version`; without Objects the editor works as Obsidian draws it. */
+  editorExtensions(o?: EditorKitRequest): Extension[];
 }
 export interface TypeColour { key: string | null; hex: string; textVar: string; color: string; text: string }
 export interface InstantRequest { title?: string; links?: Record<string, string[]>; values?: Record<string, string>; body?: string; open?: 'tab' | 'here' | 'auto' | false }
@@ -194,6 +200,7 @@ export default class ObjectsPlugin extends Plugin {
     open: (view, o) => (view === 'table' ? this.openBase(o?.type ?? null) : this.showConnections()),
     openConnections: () => this.showConnections(),
     openTable: (type) => this.openBase(type ?? null),
+    editorExtensions: (o) => editorKit(o ?? {}),
   };
 
   /** The daily notes folder: the one typed in the settings, else the vault's (Obsidian's Daily notes setting, then the
@@ -497,7 +504,8 @@ export default class ObjectsPlugin extends Plugin {
     // right-click: one "Make this an object…" (1.9.0) where "Make this line an object / a task" were; its type list
     // offers the task too (while ICOR Planner is on). First in the menu while words are selected.
     this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor, view) => {
-      const file = view.file;
+      // 2.4.1: a canvas text card has no file of its own: its canvas is the note
+      const file = view.file ?? (view as unknown as { node?: { canvas?: { view?: { file?: TFile | null } } } }).node?.canvas?.view?.file ?? null;
       if (!file || (!editor.getLine(editor.getCursor().line).trim() && !editor.getSelection().trim())) return;
       menu.addItem((i) => {
         i.setTitle(MAKE_OBJECT).setIcon('shapes').onClick(() => window.setTimeout(() => this.makeObjectHere(editor, file), 0));
@@ -1028,7 +1036,8 @@ export default class ObjectsPlugin extends Plugin {
 
   /** The line keeps its words and gains "→ [[what it became]]"; a daily note also records it in `processed_into`. */
   private async markLine(file: TFile, line: number, text: string, target: string, shown?: string) {
-    if (!this.options.markLines) return;
+    // 2.4.1: only a Markdown note is marked as text (a canvas is JSON)
+    if (!this.options.markLines || file.extension !== 'md') return;
     const link = shown && shown !== target ? `[[${target}|${shown.replace(/[[\]|]/g, '')}]]` : `[[${target}]]`;
     await this.app.vault.process(file, (data) => {
       const lines = data.split('\n');
