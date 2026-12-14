@@ -5,13 +5,22 @@ import { toastPlace } from "./logic";
 // reversed. It stays 10 seconds, and as long as the pointer rests on it. A new one replaces the last.
 let current: { el: HTMLElement; timer: number } | null = null;
 
-export function toast(text: string, action?: { label: string; run: () => void }, ms = 10_000): void {
+// Expose the same explicit confirmation to the command palette only while this prompt is present.
+export function linkBothPending(checking: boolean): boolean {
+	const button = current?.el.querySelector<HTMLButtonElement>("button[data-link-both]");
+	if (!button?.isConnected) return false;
+	if (!checking) button.click();
+	return true;
+}
+
+export function toast(text: string, action?: { label: string; run: () => void; linkBoth?: boolean }, ms = 10_000): void {
 	hideToast();
 	const el = activeDocument.body.createDiv({ cls: "iio-toast", attr: { role: "status", "aria-live": "polite", "data-ink-plugin": "icor-inline-objects" } });
 	setIcon(el.createSpan({ cls: "iio-toast__icon" }), action ? "check" : "info");
 	el.createSpan({ cls: "iio-toast__text", text });
 	if (action) {
 		const b = el.createEl("button", { cls: "iio-toast__action", text: action.label });
+		if (action.linkBoth) b.dataset.linkBoth = "true";
 		b.addEventListener("mousedown", (e) => e.preventDefault()); // the cursor stays where it is
 		b.addEventListener("click", (e) => {
 			e.stopPropagation();

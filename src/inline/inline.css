@@ -2851,7 +2851,7 @@ body .iio-portal.is-active.is-blank.no-props:not(.has-inner-active) > .iio-porta
 	visibility: visible;
 }
 
-/* 3. a task row has one marker, its circle: the fold toggle stays as an invisible target in the gutter (a click there,
+/* 3. a task row has one marker, its circle: the fold toggle stays as an visible disclosure in the gutter (a click there,
    or ⌘. on the row, folds it), no square glyph beside the circle */
 .markdown-source-view.mod-cm6 .cm-line.iio-taskrow .iio-row__fold--task,
 .markdown-source-view.mod-cm6 .cm-line.iio-taskrow:hover .iio-row__fold--task,
@@ -2861,7 +2861,11 @@ body .iio-portal.is-active.is-blank.no-props:not(.has-inner-active) > .iio-porta
 	opacity: 1;
 }
 .markdown-source-view.mod-cm6 .cm-line.iio-taskrow .iio-row__fold--task svg {
-	display: none;
+	display: block;
+	color: var(--text-muted);
+	transform: none;
+	width: 15px;
+	height: 15px;
 }
 
 /* 6. a box inside a box's words adds no room under itself: its rule ends with its words */
@@ -2984,7 +2988,7 @@ body .iio-portal .iio-props__summary {
 /* A task made from a line with links hangs from the line as every object does (`words ![[task|title]]`) and reads as
    one task row (the line is .iio-taskrow too, so it wears the pill row's look): the task's circle is its glyph in the
    line's front column (2.3.0, one circle: see the 2.3.0 block below; a click ticks it in ICOR Planner), its day as a
-   word at the row's end, the fold an invisible target in the gutter, as on a task's pill row. Done: the words in
+   word at the row's end, the fold an visible disclosure in the gutter, as on a task's pill row. Done: the words in
    text-2. The row keeps room for its day at its end, as a pill row does. */
 .markdown-source-view.mod-cm6 .cm-line.iio-titled.iio-front-line.iio-titled-task {
 	padding-right: 70px;
@@ -3076,7 +3080,7 @@ body {
 	opacity: 0.5;
 }
 
-/* a task line's glyph is its circle (16 px, checkable); its fold stays an invisible target just left of it */
+/* a task line's glyph is its circle (16 px, checkable); its fold stays an visible disclosure just left of it */
 .iio-row.iio-front > .iio-check-round,
 .iio-portal__body .iio-pill.iio-npill.iio-npill--tag > .iio-check-round {
 	width: var(--iio-front-icon);
@@ -3120,7 +3124,30 @@ body {
 }
 
 .markdown-source-view.mod-cm6 .cm-line.iio-titled .iio-row.iio-front > .iio-row__fold.iio-row__fold--task svg {
-	display: none;
+	display: block;
+	color: var(--text-muted);
+	transform: none;
+	width: 15px;
+	height: 15px;
+}
+
+/* Keep the nested toggle inside the meeting editor's clipping edge. */
+.iio-portal__body .iio-pill.iio-npill.is-task.iio-npill--tag { margin-left: var(--iio-front-w); }
+.iio-portal__body .iio-npill.is-task > .iio-nested-fold {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--iio-front-w);
+	height: 1lh;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+.iio-portal__body .iio-npill.is-task > .iio-nested-fold:hover { color: var(--text-normal); }
+.iio-portal__body .iio-npill.is-task > .iio-nested-fold svg { width: 15px; height: 15px; }
+.iio-portal__body .iio-npill.is-task.iio-npill--tag > .iio-nested-fold {
+	position: absolute;
+	left: calc(-1 * var(--iio-front-w));
+	top: 0;
 }
 
 /* the title row: no room kept for a type word at its end; a wrapped title hangs under its words (a transparent edge

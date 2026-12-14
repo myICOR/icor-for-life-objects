@@ -1,5 +1,6 @@
 import { firstN, lettersHold, typoNotes } from "../vault-index";
-import { foldName } from "../core";
+import { foldName, looksLikeName, mentionName } from "../core";
+import { createObject } from "../create";
 import { Notice, Platform, Scope, TFile, editorInfoField, editorLivePreviewField, setIcon } from "obsidian";
 import { Annotation, EditorSelection, EditorState, Extension, Facet, Prec, RangeSetBuilder, StateEffect, StateField, Text, Transaction } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, KeyBinding, ViewPlugin, ViewUpdate, WidgetType, keymap, placeholder } from "@codemirror/view";
@@ -77,7 +78,7 @@ export const pillElbows = ViewPlugin.fromClass(
 						// the mark that shows: a task row's circle hides the icon (display: none, a 0×0 box), so the first
 						// child alone measured the line from the page's corner, a rule up through the words above (1.21.0)
 						// after 2.3.0: by kind, the circle first (elbowMark), never in the order they stand: a titled task's
-						// fold is an invisible target in the gutter before its circle, left of the circle's centre
+						// fold is a disclosure control in the gutter before its circle, left of the circle's centre
 						const mark = elbowMark((sel) => pill.querySelector<HTMLElement>(sel), (x) => x.getBoundingClientRect().width) ?? pill;
 						const m = mark.getBoundingClientRect();
 						if (!m.width && !m.height) continue;
@@ -835,7 +836,8 @@ export function foldGlyph(plugin: InlineObjects, typeId: string, el: HTMLElement
 	el.style.setProperty("--iio-type", plugin.store.color(typeId));
 	el.style.setProperty("--iio-glyph", plugin.store.glyph(typeId));
 	// 1.22.0: a person's or a company's picture as its fold toggle, when it has one
-	if (!avatarInto(el, plugin.objects.store, file, typeId, 16)) setIcon(el, plugin.store.schema.types[typeId]?.icon || (typeId === "planner-item" ? "square-check" : "circle"));
+	if (typeId === "planner-item") setIcon(el, open ? "chevron-down" : "chevron-right");
+	else if (!avatarInto(el, plugin.objects.store, file, typeId, 16)) setIcon(el, plugin.store.schema.types[typeId]?.icon || (typeId === "planner-item" ? "square-check" : "circle"));
 	el.setAttrs({ "aria-expanded": String(open), "aria-label": `${open ? "Close" : "Open"} ${name}` });
 }
 
@@ -992,7 +994,7 @@ class TagWidget extends WidgetType {
 				if (e.metaKey || e.ctrlKey) return void p.app.workspace.openLinkText(this.path, "", "tab");
 				act();
 			});
-		// the fold toggle: the type's icon; a task's sits in the gutter as an invisible target (its circle is its glyph)
+		// the fold toggle: the type's icon; a task's sits in the gutter as a disclosure control (its circle is its glyph)
 		const fold = holder.createSpan({ cls: "iio-row__fold" + (this.typeId === "planner-item" ? " iio-row__fold--task" : ""), attr: { role: "button", tabindex: "-1" } });
 		foldGlyph(p, this.typeId, fold, this.open, label, file);
 		press(fold, toggle);
@@ -1757,6 +1759,11 @@ export class PortalEditor {
 			pillElbows, // a pill opened inside this body hangs its body from the pill too
 			EditorView.lineWrapping,
 			EditorView.inputHandler.of((v, from, to, text) => {
+				const pending = this.plugin.entering;
+				if (pending?.view === v && Date.now() < pending.until) {
+					if (!/^\r?\n?$/.test(text) || Date.now() - (pending.since ?? 0) >= 300) pending.buffer += text;
+					return true;
+				}
 				if (/^\r?\n$/.test(text) && Date.now() - this.picked < 250) return true;
 				// a space typed right after the space that came with a picked name: one space, not two
 				const auto = this.autoSpace;
@@ -1770,7 +1777,7 @@ export class PortalEditor {
 			typeMenuExtension(this.plugin, (v) => ({ editor: new NestedEditor(v), file: this.file }), false),
 			lookCtx.of({
 				path: this.file.path,
-				heads: this.plugin.store.heads(this.typeId),
+				heads: () => this.plugin.store.heads(this.typeId),
 				base: this.plugin.baseDate(this.outer),
 				resolve: (link) => {
 					const f = this.plugin.app.metadataCache.getFirstLinkpathDest(link, this.file.path);
@@ -1830,7 +1837,7 @@ export class PortalEditor {
 						const front = pill.matches(".iio-npill--tag");
 						const act = objectClick({
 							mod: e.metaKey || e.ctrlKey,
-							glyph: front || !!(e.target as HTMLElement).closest(".iio-icon"),
+							glyph: front || !!(e.target as HTMLElement).closest(".iio-icon, .iio-nested-fold"),
 							line: !!pill.closest(".iio-taskrow, .iio-objrow"),
 						});
 						if (act === "tab") void this.plugin.app.workspace.openLinkText(pill.dataset.path, this.file.path, "tab");
@@ -1881,7 +1888,9 @@ export class PortalEditor {
 		const at = ctx.matchBefore(/(?:^|\s)@[\p{L}\p{N} ._-]{0,30}$/u);
 		if (at) {
 			const start = at.text.indexOf("@");
-			const q = at.text.slice(start + 1).toLowerCase();
+			const typed = at.text.slice(start + 1);
+			const q = typed.toLowerCase();
+			const makeContact = this.typeId === "meeting" && looksLikeName(typed) && typed === typed.trim();
 			// names with spaces: every typed word starts a word of the name ("nadia br"), fuzzy after; the list closes
 			// once a finished word matches nothing ("@Mike said hi")
 			// 1.24.0: the names are kept by the vault index (not read from every note per key), and only those whose
@@ -1891,7 +1900,7 @@ export class PortalEditor {
 			const hold = lettersHold(q);
 			const fq = foldName(q);
 			const all = this.plugin.store.nameList().filter((x) => hold(x.mask));
-			if (!mentionOpen(all.map((x) => x.n), q) && !dateMention(at.text.slice(start + 1), this.plugin.baseDate(this.outer))) return null;
+			if (!makeContact && !mentionOpen(all.map((x) => x.n), q) && !dateMention(at.text.slice(start + 1), this.plugin.baseDate(this.outer))) return null;
 			const ranked = all.map(({ n, f, folded }) => ({ n, f, r: matchFolded(folded, fq) })).filter((x) => x.r >= 0);
 			if (ranked.length < 20) {
 				const had = new Set(ranked.map((x) => x.n));
@@ -1918,7 +1927,18 @@ export class PortalEditor {
 					},
 				}]
 				: [];
-			if (!names.length && !dateOpt.length) return null;
+			const prefix = ctx.state.sliceDoc(ctx.state.doc.lineAt(at.from).from, at.from + start);
+			const person = this.typeId === "meeting" ? this.plugin.objects.mentions.personBefore(prefix, this.file.path) : null;
+			const create = makeContact && !dateOpt.length && !names.some(([n]) => n.toLowerCase() === q)
+				? (person ? ["company", "person"] : ["person", "company"]).filter(t => this.plugin.store.schema.types[t]).map(type => ({
+					label: `New ${type} “${typed}”`,
+					iioType: type,
+					apply: (view: EditorView, _c: unknown, from: number, to: number) => {
+						this.picked = Date.now();
+						void this.createContact(view, from, to, type, typed, person);
+					},
+				})) : [];
+			if (!names.length && !dateOpt.length && !create.length) return null;
 			return {
 				from: at.from + start,
 				options: [...dateOpt, ...names.slice(0, 20).map(([n, f]) => ({
@@ -1933,12 +1953,35 @@ export class PortalEditor {
 						this.picked = Date.now();
 						this.autoSpace = next === " " ? -1 : from + text.length;
 						void this.addMention(f);
+						if (person && this.plugin.store.typeOf(f) === "company") this.plugin.objects.mentions.suggestCompany(person, f);
 					},
-				}))],
+				})), ...create],
 				filter: false,
 			};
 		}
 		return null;
+	}
+
+	private async createContact(view: EditorView, from: number, to: number, type: string, typed: string, person: TFile | null): Promise<void> {
+		const { app, objects } = this.plugin;
+		const original = view.state.sliceDoc(from, to);
+		try {
+			const f = await createObject(app, objects.store, objects.options.templatesFolder, { type, title: mentionName(type, typed), values: {}, links: {} });
+			// A user may already be typing the next words. Replace only the original mention and let CodeMirror map the caret.
+			if (this.view !== view || !view.dom.isConnected || to > view.state.doc.length || view.state.sliceDoc(from, to) !== original) {
+				new Notice(f.basename + " was created. Pick it again to link it.");
+				return;
+			}
+			const spaced = view.state.sliceDoc(to, to + 1) === " ";
+			const insert = "[[" + f.basename + "]]" + (spaced ? "" : " ");
+			const here = view.state.selection.main.empty && view.state.selection.main.head === to;
+			view.dispatch({ changes: { from, to, insert }, ...(here ? { selection: { anchor: from + insert.length + Number(spaced) } } : {}), userEvent: "input.complete" });
+			if (here) this.autoSpace = spaced ? -1 : from + insert.length;
+			await this.addMention(f);
+			if (person && type === "company") objects.mentions.suggestCompany(person, f);
+		} catch (error) {
+			new Notice("Could not finish adding the contact. " + String(error));
+		}
 	}
 
 	private openedAt = 0; // when the cursor was put in this object by a key or a click
@@ -2248,6 +2291,15 @@ export class PortalEditor {
 	}
 
 	exitBack(): void {
+		// Read the live document before blur. Blank template prompts and metadata are outside the writing bounds.
+		if (this.view) {
+			const { state } = this.view;
+			const { start, end } = bounds(state);
+			if (!state.doc.sliceString(start, end).trim()) {
+				this.plugin.closePortal(this.outer, this.file.path, this.at());
+				return;
+			}
+		}
 		if (this.unfolded && !this.titled) {
 			// back to this body's own pill (the same object may be written on another line too)
 			const at = this.at();
@@ -2759,6 +2811,8 @@ class NestedPill extends WidgetType {
 			const fm = f instanceof TFile ? p.app.metadataCache.getFileCache(f)?.frontmatter : null;
 			const done = !!fm && (fm.done_local === true || fm.status === "done");
 			el.toggleClass("is-done", done);
+			const arrow = el.createSpan({ cls: "iio-nested-fold", attr: { role: "button", "aria-expanded": String(this.open), "aria-label": this.open ? "Close task details" : "Open task details" } });
+			setIcon(arrow, this.open ? "chevron-down" : "chevron-right");
 			const box = el.createSpan({ cls: "iio-check-round", attr: { role: "checkbox", "aria-checked": String(done), "aria-label": done ? "Done" : "Mark done" } });
 			taskCircle(box, done);
 			box.addEventListener("mousedown", (e) => {
@@ -2863,7 +2917,7 @@ class Picture extends WidgetType {
 
 interface LookCtx {
 	path: string; // the object's note (its AI expansion's open state is remembered by it)
-	heads: string[]; // the type's template headings: shown only when the person wrote under them
+	heads: () => string[]; // the type's template headings: shown only when the person wrote under them
 	base: string; // the day relative days count from (the note's own day)
 	resolve: (link: string) => { path: string; typeId: string; title: string } | null;
 	open: Set<string>; // objects opened under their line inside this object
@@ -2898,9 +2952,10 @@ function look(doc: Text, selection: EditorSelection, focused: boolean, ctx: Look
 	const hidden: { from: number; to: number }[] = [];
 	// The template's headings are the scaffold, not the person's words: the one at the top (and the blank lines
 	// under it) and any that are still empty are not shown. The person's words all are, the first line included.
+	const heads = ctx.heads();
 	const isTpl = (t: string) => {
 		const m = /^## (.+?)\s*$/.exec(t);
-		return !!m && ctx.heads.includes(m[1]!);
+		return !!m && heads.includes(m[1]!);
 	};
 	const blank = (n: number) => !doc.line(n).text.trim();
 	let start = 0;
@@ -3172,7 +3227,7 @@ function look(doc: Text, selection: EditorSelection, focused: boolean, ctx: Look
 }
 
 // what an object's editor knows for its look: its own flag, how links resolve, what is opened inside it
-const lookCtx = Facet.define<Omit<LookCtx, "open">, Omit<LookCtx, "open">>({ combine: (v) => v[0] || { path: "", heads: ["Original Text", "AI Expansion"], base: "", resolve: () => null } });
+const lookCtx = Facet.define<Omit<LookCtx, "open">, Omit<LookCtx, "open">>({ combine: (v) => v[0] || { path: "", heads: () => ["Original Text", "AI Expansion"], base: "", resolve: () => null } });
 // whether this object's AI expansion is open (1.19.0, ICOR-78): remembered per entry in Objects' data
 const aixSet = StateEffect.define<boolean>();
 const aixOpenField = StateField.define<boolean>({

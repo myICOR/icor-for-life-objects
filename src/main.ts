@@ -8,6 +8,7 @@ import { DeleteObjectModal, NotePicker, PickOrCreate, TypePicker, createObject, 
 import { countMade, mostUsed, nudgeAll, toast } from './instant';
 import { PLANNER_ITEM, plannerApi, taskDraft, taskLinkTarget, type TaskLink } from './task';
 import { syncSkills } from './skills';
+import { linkBothPending } from './inline/toast';
 import { MentionSuggest } from './mention';
 import { NewTypeModal, objectsBaseFile } from './newtype';
 import { TopFolderGuard } from './tidy';
@@ -162,6 +163,7 @@ const RECONCILE_EVERY_MS = 5 * 60_000;
 const IDLE_NOTES = 250;
 
 export default class ObjectsPlugin extends Plugin {
+  mentions!: MentionSuggest;
   options: ObjectsOptions = { ...DEFAULTS };
   /** the update guard: while it is `waiting`, keep the old behaviour and never write the new format */
   guard!: UpdateGuard;
@@ -525,7 +527,9 @@ export default class ObjectsPlugin extends Plugin {
     this.registerEvent(this.app.vault.on('rename', (f, old) => { if (f instanceof TFile) this.keepMadeInFolder(f, old); }));
     this.registerEvent(this.app.vault.on('rename', (f, old) => this.connections.renamed(old, f.path)));
     this.register(() => { for (const el of Array.from(document.querySelectorAll('.ico-daily-note'))) el.removeClass('ico-daily-note'); });
-    this.registerEditorSuggest(new MentionSuggest(this.app, this));
+    this.mentions = new MentionSuggest(this.app, this);
+    this.registerEditorSuggest(this.mentions);
+    this.addCommand({ id: 'link-both-contacts', name: 'Link both contacts', checkCallback: linkBothPending });
     // typed links: the colour and icon of what a link points to (Days is made at the start of loadAll)
     this.registerMarkdownPostProcessor(typedLinkPostProcessor(this.app, this.store, this.days));
     // reading view of a daily note: a line that became an object reads as its box, as in editing view (1.11.1); after

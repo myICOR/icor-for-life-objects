@@ -1,4 +1,4 @@
-import { App, Modal, Notice, TFile, TFolder, normalizePath } from 'obsidian';
+import { App, Modal, Notice, TFile, TFolder, normalizePath, getFrontMatterInfo, parseYaml, stringifyYaml } from 'obsidian';
 import type ObjectsPlugin from './main';
 import { NotePicker } from './create';
 import { noteTitle } from './titles';
@@ -17,6 +17,7 @@ const UNDO_FILE = 'merge-undo.json';
 
 interface NoteChange { file: TFile; changes: LinkChange[] }
 interface Plan {
+  sourceText: string; targetText: string; sourcePath: string; targetPath: string;
   source: TFile; target: TFile; date: string; heading: string;
   /** notes whose links change (not the source, not the target; daily notes too, since 2.4.3) */
   notes: NoteChange[];
@@ -73,6 +74,7 @@ export class Merger {
   /** Every change the merge makes, read before anything is written. */
   async plan(source: TFile, target: TFile): Promise<Plan> {
     const { app } = this, store = this.plugin.store, s = store.schema;
+    const [sourceText, targetText] = await Promise.all([app.vault.read(source), app.vault.read(target)]);
     const date = today(), heading = mergedHeading(source.basename, date);
     const notes: NoteChange[] = [], canvases: Plan['canvases'] = [];
     // Tom, 11 Dec 2026: a merge updates the daily notes too; it is the person's own change, shown in the preview first
@@ -89,9 +91,10 @@ export class Merger {
       const r = retargetCanvas(text, source.path, target.path);
       if (r) canvases.push({ file: f, count: r.count });
     }
-    const inTarget = retargetText(await app.vault.cachedRead(target), this.retarget(source, target, target.path)).changes;
+    const inTarget = retargetText(targetText, this.retarget(source, target, target.path)).changes;
     // the fields, both read with their links to the source naming the target
-    const tFm = app.metadataCache.getFileCache(target)?.frontmatter ?? {}, sFm = app.metadataCache.getFileCache(source)?.frontmatter ?? {};
+    const properties = (text: string) => (parseYaml(getFrontMatterInfo(text).frontmatter || '{}') ?? {}) as Record<string, unknown>;
+    const tFm = properties(targetText), sFm = properties(sourceText);
     const rt = this.retarget(source, target, target.path), rs = this.retarget(source, target, source.path);
     const map = (fm: Record<string, unknown>, r: Retarget) => Object.fromEntries(Object.entries(fm).map(([k, v]) => [k, retargetProp(v, r)]));
     const tType = store.typeOf(target), sType = store.typeOf(source);
@@ -103,7 +106,7 @@ export class Merger {
     };
     const res = combineFields(map(tFm, rt), map(sFm, rs), { known, many, sourceName: source.basename, targetName: target.basename, isSelf, sourceType: sType, targetType: tType });
     notes.sort((a, b) => a.file.path.localeCompare(b.file.path));
-    return { source, target, date, heading, notes, inTarget, canvases, ...res };
+    return { source, target, sourceText, targetText, sourcePath: source.path, targetPath: target.path, date, heading, notes, inTarget, canvases, ...res };
   }
 
   async preview(source: TFile, target: TFile) {
@@ -111,51 +114,62 @@ export class Merger {
     catch (e) { new Notice(`The merge could not be prepared: ${(e as Error).message}`); }
   }
 
-  /** The merge, as the plan says, read again file by file as it is written (a note edited since the preview is merged
-   *  as it is now). Every file's text before and after is kept for Undo. */
+  private busy = false;
+
   async merge(p: Plan): Promise<MergeRecord | null> {
-    const { app } = this, { source, target } = p;
-    if (!(app.vault.getAbstractFileByPath(source.path) instanceof TFile) || !(app.vault.getAbstractFileByPath(target.path) instanceof TFile)) {
-      new Notice('The merge stopped: a note was moved or deleted since the preview.'); return null;
+    if (this.busy) return null;
+    this.busy = true;
+    try { return await this.applyPlan(p); }
+    catch (error) { new Notice('Merge stopped. ' + (error as Error).message); return null; }
+    finally { this.busy = false; }
+  }
+
+  private async applyPlan(p: Plan): Promise<MergeRecord | null> {
+    const { app } = this, { source, target, sourceText, targetText } = p;
+    const vault = app.vault;
+    const valid = async () => vault.getAbstractFileByPath(p.sourcePath) === source &&
+      vault.getAbstractFileByPath(p.targetPath) === target &&
+      await vault.read(source) === sourceText && await vault.read(target) === targetText;
+    if (!await valid()) throw new Error('A note changed. Open the merge preview again.');
+    const rec: MergeRecord = { at: new Date().toISOString(), source: { path: source.path, text: sourceText },
+      target: { path: target.path, before: targetText, after: targetText }, files: [] };
+    const what = noun(this.plugin.store.typeOf(source) ?? 'note', this.plugin.store.label(this.plugin.store.typeOf(source)));
+    const intro = mergedIntro({ noun: 'the ' + what, link: '[[' + app.metadataCache.fileToLinktext(target, target.path, true) + '|' + source.basename + ']]', date: p.date, props: p.noted });
+    const body = retargetText(sourceText, this.retarget(source, target, source.path)).text;
+    let next = retargetText(targetText, this.retarget(source, target, target.path)).text;
+    if (p.changed.length) {
+      const info = getFrontMatterInfo(next);
+      const fields = (parseYaml(info.frontmatter || '{}') ?? {}) as Record<string, unknown>;
+      for (const k of p.changed) fields[k] = p.fm[k];
+      next = '---\n' + stringifyYaml(fields).trimEnd() + '\n---\n' + next.slice(info.contentStart);
     }
-    const sourceText = await app.vault.read(source);
-    const rec: MergeRecord = { at: new Date().toISOString(), source: { path: source.path, text: sourceText }, target: { path: target.path, before: '', after: '' }, files: [] };
+    rec.target.after = appendMerged(next, body, p.heading, intro);
+    for (const { file } of [...p.notes, ...p.canvases]) {
+      const before = await vault.read(file);
+      const after = file.extension === 'canvas' ? retargetCanvas(before, source.path, target.path)?.text :
+        retargetText(before, this.retarget(source, target, file.path)).text;
+      if (after != null && after !== before) rec.files.push({ path: file.path, before, after });
+    }
+    if (!await valid()) throw new Error('A note changed. Open the merge preview again.');
+    // Write the complete recovery plan before changing even one file.
+    await this.save(rec);
+    this.last = rec;
     try {
-      for (const { file } of p.notes) {
-        await app.vault.process(file, (cur) => {
-          const next = retargetText(cur, this.retarget(source, target, file.path)).text;
-          if (next !== cur) rec.files.push({ path: file.path, before: cur, after: next });
-          return next;
+      for (const change of [rec.target, ...rec.files]) {
+        const f = vault.getAbstractFileByPath(change.path);
+        if (!(f instanceof TFile)) throw new Error('A file moved.');
+        await vault.process(f, (text) => {
+          if (text !== change.before) throw new Error('A file changed during merge.');
+          return change.after;
         });
       }
-      for (const { file } of p.canvases) {
-        await app.vault.process(file, (cur) => {
-          const r = retargetCanvas(cur, source.path, target.path);
-          if (r) rec.files.push({ path: file.path, before: cur, after: r.text });
-          return r ? r.text : cur;
-        });
-      }
-      // the target: its own links, then the source's note under its heading, then its properties
-      const what = noun(this.plugin.store.typeOf(source) ?? 'note', this.plugin.store.label(this.plugin.store.typeOf(source)));
-      const intro = mergedIntro({ noun: `the ${what}`, link: `[[${app.metadataCache.fileToLinktext(target, target.path, true)}|${source.basename}]]`, date: p.date, props: p.noted });
-      const sourceBody = retargetText(sourceText, this.retarget(source, target, source.path)).text;
-      await app.vault.process(target, (cur) => {
-        rec.target.before = cur;
-        return appendMerged(retargetText(cur, this.retarget(source, target, target.path)).text, sourceBody, p.heading, intro);
-      });
-      await app.fileManager.processFrontMatter(target, (fm: Record<string, unknown>) => {
-        for (const k of p.changed) fm[k] = p.fm[k];
-      });
-      rec.target.after = await app.vault.read(target);
-    } catch (e) {
-      await this.save(rec);
-      this.last = rec;
-      new Notice(`The merge stopped: ${(e as Error).message}. Undo the last merge puts back what changed.`);
+      if (source.path !== rec.source.path || target.path !== rec.target.path ||
+          await vault.read(source) !== sourceText || await vault.read(target) !== rec.target.after) throw new Error('A note changed during merge.');
+      await app.fileManager.trashFile(source);
+    } catch {
+      new Notice('Merge stopped. Use Undo the last merge to recover unchanged files.');
       return rec;
     }
-    await app.fileManager.trashFile(source);
-    this.last = rec;
-    await this.save(rec);
     const n = rec.files.length;
     const t = new Notice('', 10000);
     t.messageEl.empty();
@@ -173,7 +187,7 @@ export class Merger {
     try {
       if (rec) await a.write(this.undoPath, JSON.stringify(rec));
       else if (await a.exists(this.undoPath)) await a.remove(this.undoPath);
-    } catch { /* Undo still works until Obsidian closes */ }
+    } catch { throw new Error('The recovery file could not be updated. Check access to the plugin folder.'); }
   }
 
   /** The last merge, kept across a restart. */
@@ -190,6 +204,14 @@ export class Merger {
   /** Undo the last merge: every note as it was, the source back where it was. A note changed since the merge is left as
    *  it is and named. */
   async undo() {
+    if (this.busy) return;
+    this.busy = true;
+    try { await this.restore(); }
+    catch (error) { new Notice('Recovery stopped. ' + (error as Error).message); }
+    finally { this.busy = false; }
+  }
+
+  private async restore() {
     const rec = await this.lastMerge();
     if (!rec) { new Notice('There is no merge to undo.'); return; }
     const { vault } = this.app;
@@ -206,14 +228,21 @@ export class Merger {
     }
     for (const r of plan.restore) {
       const f = vault.getAbstractFileByPath(r.path);
-      if (f instanceof TFile) await vault.modify(f, r.text);
+      if (!(f instanceof TFile)) { plan.skipped.push(r.path); continue; }
+      await vault.process(f, (cur) => {
+        if (cur !== now.get(r.path)) { plan.skipped.push(r.path); return cur; }
+        return r.text;
+      });
     }
-    this.last = null;
-    await this.save(null);
+    if (!plan.skipped.length) {
+      await this.save(null);
+      this.last = null;
+    }
     const name = rec.source.path.replace(/^.*\//, '').replace(/\.md$/, '');
     const left = plan.skipped.length ? ` ${plan.skipped.length} ${plan.skipped.length === 1 ? 'note was' : 'notes were'} changed since and stay as they are: ${plan.skipped.map((p) => p.replace(/^.*\//, '').replace(/\.md$/, '')).join(', ')}.` : '';
-    const back = plan.recreate ? `“${name}” is back` : `“${name}” couldn’t come back: another note now has its name`;
-    new Notice(`Merge undone. ${back}, and ${plan.restore.length} ${plan.restore.length === 1 ? 'note is' : 'notes are'} as before.${left}`, 10000);
+    const back = now.get(rec.source.path) === rec.source.text ? 'The original is still in place' : plan.recreate ? `“${name}” is back` : `“${name}” couldn’t come back: another note now has its name`;
+    const restored = plan.restore.filter((r) => !plan.skipped.includes(r.path)).length;
+    new Notice(`Merge undone. ${back}, and ${restored} ${restored === 1 ? 'note is' : 'notes are'} as before.${left}`, 10000);
   }
 }
 
@@ -235,7 +264,7 @@ class MergeModal extends Modal {
     const and = (xs: string[]) => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
     list.createEl('li', { text: fields.length ? `It adds its ${and(fields)}; values already set stay.` : 'Values already set stay as they are.' });
     list.createEl('li', { text: 'Search still finds it by its old name.' });
-    list.createEl('li', { text: 'It goes to Obsidian’s trash. Undo puts everything back.' });
+    list.createEl('li', { text: 'The original goes to trash. Undo keeps a copy of the affected files in merge-undo.json in the plugin folder until you undo or merge again. Edited files are skipped.' });
 
     const sec = (title: string, count: string) => {
       const s = this.contentEl.createDiv({ cls: 'ico-merge__sec' });

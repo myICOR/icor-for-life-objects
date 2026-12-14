@@ -9,6 +9,7 @@ import { noteTitle } from './titles';
 import { dayWords } from './days';
 import type { IndexEntry } from './vault-index';
 import type { EditorView } from '@codemirror/view';
+import { toast } from './inline/toast';
 import { typeMenuOpen } from './inline/menu-state';
 
 type Item =
@@ -181,7 +182,16 @@ export class MentionSuggest extends EditorSuggest<Item> {
     const named = (e: IndexEntry, query: string) => e.names.some((n) => n.toLowerCase() === query.trim().toLowerCase());
     // "New person “X”": made at once with that name (Maren okafor → Maren Okafor), when the schema has people
     const person = aliases.get('person');
-    const newPerson = (query: string): Item[] => person && !person.preset && s.types[person.type] ? [{ kind: 'create', alias: person, name: mentionName(person.type, query) }] : [];
+    const company = aliases.get('company');
+    const contacts = (query: string): Item[] => {
+      const afterPerson = this.contactBefore(ctx);
+      const choices = afterPerson ? [company, person] : [person, company];
+      const out: Item[] = [];
+      for (const alias of choices) {
+        if (alias && !alias.preset && s.types[alias.type]) out.push({ kind: 'create', alias, name: mentionName(alias.type, query) });
+      }
+      return out;
+    };
     const fileItems = (found: IndexEntry[]): Item[] => found.map((e) => ({ kind: 'file', file: e.file, type: e.type }));
     // each type once, by its own word (project, person, key-element, book…), shown when any of its names fits
     const typeItems = (prefix: string): Item[] => {
@@ -219,7 +229,7 @@ export class MentionSuggest extends EditorSuggest<Item> {
       const many = fileItems(manyFound);
       const twoWordTypes = typeItems(q.trim().replace(/\s+/g, '-')).filter((i) => i.kind === 'type' && i.alias.label.includes(' '));
       const had = manyFound.some((e) => named(e, q));
-      const make: Item[] = had || days.length || /^[\d.\s/-]+$/.test(q) ? [] : [...newPerson(q), { kind: 'create-ask', name: q.trim() }];
+      const make: Item[] = had || days.length || /^[\d.\s/-]+$/.test(q) ? [] : [...contacts(q), { kind: 'create-ask', name: q.trim() }];
       return this.offer([...days, ...many, ...twoWordTypes, ...make], q);
     }
     const types = typeItems(q);
@@ -234,7 +244,7 @@ export class MentionSuggest extends EditorSuggest<Item> {
     // matches nobody makes the person at once, no dialog), then "New “X” as…" for another type. A new type is a change
     // to the structure: never offered here for a plain word (it stays in the type list, and as @word/ for a type key)
     const exact = aliases.has(word.replace(/\s+/g, '-'));
-    const create: Item[] = exactObject ? [] : [...newPerson(q), { kind: 'create-ask', name: q.trim() }];
+    const create: Item[] = exactObject ? [] : [...contacts(q), { kind: 'create-ask', name: q.trim() }];
     // a type's own word ("@project") still opens its type first, and is no person's name
     if (exact) return [...types, ...found, ...create.filter((i) => i.kind !== 'create')];
     return this.offer([...found, ...types, ...create], q);
@@ -292,10 +302,55 @@ export class MentionSuggest extends EditorSuggest<Item> {
     }
   }
 
+  // Only a specific, adjacent person can prompt a relationship. A co-mention alone says nothing.
+  private contactBefore(ctx: EditorSuggestContext): TFile | null {
+    if (!ctx.editor || !ctx.start || !ctx.file) return null;
+    const prefix = ctx.editor.getLine(ctx.start.line).slice(0, ctx.start.ch);
+    return this.personBefore(prefix, ctx.file.path);
+  }
+
+  personBefore(prefix: string, sourcePath: string): TFile | null {
+    const match = /(?:^|[^!])\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s+(?:at|from|works for)\s+$/i.exec(prefix);
+    if (!match?.[1]) return null;
+    const file = this.app.metadataCache.getFirstLinkpathDest(match[1], sourcePath);
+    return file && this.plugin.store.typeOf(file) === 'person' ? file : null;
+  }
+
+  suggestCompany(person: TFile, company: TFile): void {
+    const { store } = this.plugin;
+    const links = store.schema.types;
+    if (links.person?.links?.companies?.to !== 'company' || !links.person.links.companies.many ||
+        links.company?.links?.people?.to !== 'person' || !links.company.links.people.many) return;
+    const linked = (f: TFile, field: string, dest: TFile) => {
+      const value: unknown = this.app.metadataCache.getFileCache(f)?.frontmatter?.[field];
+      return (Array.isArray(value) ? value : [value]).some((v: unknown) => {
+        if (typeof v !== 'string') return false;
+        const path = /^\[\[([^\]|#]+)/.exec(v)?.[1];
+        return !!path && this.app.metadataCache.getFirstLinkpathDest(path, f.path) === dest;
+      });
+    };
+    if (linked(person, 'companies', company) && linked(company, 'people', person)) return;
+    const connect = async () => {
+      const check = () => {
+        if (this.app.vault.getAbstractFileByPath(person.path) !== person || this.app.vault.getAbstractFileByPath(company.path) !== company ||
+            store.typeOf(person) !== 'person' || store.typeOf(company) !== 'company') throw new Error('Check both contacts and try again.');
+      };
+      check();
+      if (!linked(person, 'companies', company)) await this.plugin.writeLink(person, 'companies', this.app.metadataCache.fileToLinktext(company, person.path, true));
+      check();
+      if (!linked(company, 'people', person)) await this.plugin.writeLink(company, 'people', this.app.metadataCache.fileToLinktext(person, company.path, true));
+      new Notice(`Linked ${person.basename} and ${company.basename}.`);
+    };
+    toast(`Link ${person.basename} to ${company.basename}?`, { label: 'Link both', linkBoth: true, run: () => {
+      void connect().catch(() => new Notice('Could not finish linking. Check both contact pages.'));
+    } }, 15000);
+  }
+
   selectSuggestion(item: Item, _evt: MouseEvent | KeyboardEvent) {
     const ctx = this.context;
     if (!ctx) return;
     const { editor, start, end } = ctx;
+    const person = this.contactBefore(ctx);
     // the whole query, its spaces too, becomes the link and one space; never two when a space already follows
     const insert = (name: string) => {
       const link = `[[${name}]]`;
@@ -309,13 +364,19 @@ export class MentionSuggest extends EditorSuggest<Item> {
       editor.setCursor({ line: start.line, ch: start.ch + item.key.length + 2 });
       return;
     }
-    if (item.kind === 'file') { insert(item.file.basename); this.close(); return; }
+    if (item.kind === 'file') {
+      insert(item.file.basename);
+      this.close();
+      if (person && item.type === 'company') this.suggestCompany(person, item.file);
+      return;
+    }
     if (item.kind === 'day') { insert(item.day); this.close(); return; }
     const make = async (alias: TypeAlias, name: string) => {
       try {
         const f = await createObject(this.app, this.plugin.store, this.plugin.options.templatesFolder,
           { type: alias.type, title: name, values: { ...(alias.preset ?? {}) }, links: {} });
         insert(f.basename);
+        if (person && alias.type === 'company') { this.suggestCompany(person, f); return; }
         new Notice(`${this.plugin.store.label(alias.type)} created: ${f.basename}`);
       } catch (e) { new Notice(`It could not be created: ${(e as Error).message}`); }
     };

@@ -4,7 +4,7 @@ import { Compartment, EditorState, Extension, Prec, StateEffect, StateField } fr
 import { closeCompletion, completionStatus } from "@codemirror/autocomplete";
 import { Decoration, EditorView, Tooltip, TooltipView, ViewPlugin, ViewUpdate, WidgetType, keymap, showTooltip, tooltips } from "@codemirror/view";
 import type InlineObjects from "./inline";
-import { inCodeBlock, listOwnsKeys, placeBelowOrAbove, roomInFrame, triggerAt } from "./logic";
+import { dailyDate, inCodeBlock, listOwnsKeys, placeBelowOrAbove, roomInFrame, triggerAt } from "./logic";
 import { badgeIn } from "../ui";
 import { keyHints } from "../icor-kit";
 import { plannerApi } from "./planner";
@@ -20,7 +20,7 @@ export { typeMenuOpen } from "./menu-state";
 
 type Item =
 	| { kind: "type"; id: string; label: string; color: string; hint: string }
-	| { kind: "tag"; tag: string; count: number; first: boolean };
+	| { kind: "tag"; tag: string; count: number; first: boolean; review?: boolean };
 
 // `sel`: the menu is for a selection (Enter converts exactly it); `quiet`: opened by the command, Esc writes nothing.
 interface Menu { pos: number; query: string; selected: number; sel?: { from: number; to: number }; quiet?: boolean }
@@ -205,7 +205,7 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 		return list;
 	};
 
-	const items = (query: string): Item[] => {
+	const items = (query: string, view: EditorView, menu: Menu): Item[] => {
 		const q = query.toLowerCase();
 		const s = plugin.store;
 		const fits = (words: string) => !q || words.toLowerCase().split(/[\s-]+/).some((w) => w.startsWith(q));
@@ -213,6 +213,12 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 		for (const t of s.objectTypes()) if (fits(`${t.id} ${t.label}`)) out.push({ kind: "type", id: t.id, label: t.label, color: t.color, hint: t.folder });
 		if (plannerApi(plugin.app) && fits("task")) {
 			out.splice(Math.min(1, out.length), 0, { kind: "type", id: "task", label: "Task", color: s.color("planner-item"), hint: "ICOR Planner" });
+		}
+		if (!menu.sel && !menu.quiet && q.length >= 3 && "review".startsWith(q) && !out.length) {
+			const file = context(view)?.file;
+			if (file && dailyDate(file.path, s.dailyFolder) && (plugin.app as App & { plugins?: { plugins?: Record<string, unknown> } }).plugins?.plugins?.["icor-for-life-focus"]) {
+				return [{ kind: "tag", tag: "review", count: 0, first: true, review: true }];
+			}
 		}
 		// ordinary tags only when no type fits what was typed, and only a few (a tag is not what the menu is for)
 		if (out.length) return out;
@@ -256,7 +262,7 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 		if (item.kind === "tag") {
 			const before = view.state.doc.sliceString(Math.max(0, m.pos - 1), m.pos);
 			// a tag picked after `#` typed right after a word (1.18.0): a space before it, never "Paco#tag"
-			const text = before && !/\s/.test(before) ? ` #${item.tag} ` : `#${item.tag} `;
+			const text = (before && !/\s/.test(before) ? " " : "") + "#" + item.tag + (item.review ? "\n" : " ");
 			view.dispatch({ changes: { from: m.pos, insert: text }, selection: { anchor: m.pos + text.length }, effects: closeMenu.of(null) });
 			return;
 		}
@@ -303,7 +309,7 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 				const render = (s: EditorState) => {
 					const mm = s.field(field);
 					if (!mm) return;
-					shown = items(mm.query);
+					shown = items(mm.query, view, mm);
 					filter.toggle(!!(mm.sel || mm.quiet));
 					filter.empty();
 					if (mm.query) filter.createSpan({ text: mm.query });
@@ -324,7 +330,7 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 							el.addClass("iio-sugg--tag");
 							if (it.first) el.addClass("iio-sugg--first-tag");
 							el.createSpan({ cls: "iio-sugg__hash", text: "#" });
-							el.createSpan({ cls: "iio-sugg__label", text: it.tag });
+							el.createSpan({ cls: "iio-sugg__label", text: it.review ? "review · Follow up in Inbox" : it.tag });
 
 						}
 						el.addEventListener("mousedown", (e) => {
@@ -360,7 +366,7 @@ export function typeMenuExtension(plugin: InlineObjects, ctx?: MenuContext, glob
 
 	const current = (view: EditorView): Item[] => {
 		const m = view.state.field(field);
-		return m ? items(m.query) : [];
+		return m ? items(m.query, view, m) : [];
 	};
 	const move = (d: number) => (view: EditorView) => {
 		const m = view.state.field(field);
