@@ -1,4 +1,4 @@
-/* ICOR kit 1.16.0, plain JavaScript (ES2022), built from kit/index.ts by kit/build.mjs. Defines `var IcorKit` and nothing else. */
+/* ICOR kit 1.17.0, plain JavaScript (ES2022), built from kit/index.ts by kit/build.mjs. Defines `var IcorKit` and nothing else. */
 "use strict";
 var IcorKit = (() => {
   var __defProp = Object.defineProperty;
@@ -78,6 +78,7 @@ var IcorKit = (() => {
     advanced: () => advanced,
     advancedKey: () => advancedKey,
     appNavOpen: () => appNavOpen,
+    applyVaultPatch: () => applyVaultPatch,
     autoOpenFrom: () => autoOpenFrom,
     avatarFile: () => avatarFile,
     avatarRadius: () => avatarRadius,
@@ -6771,9 +6772,36 @@ ${body}`;
   registerHeaderHook((page, pluginId) => {
     GUARDS.get(pluginId)?.settingsLine(page);
   });
+  var vaultWriter = /* @__PURE__ */ Symbol.for("icor.scaffold.writer");
+  async function applyVaultPatch(vault, changes, io) {
+    const lock = vault;
+    if (lock[vaultWriter]) throw new Error("Another ICOR update is running.");
+    const edits = changes.filter((c) => c.before !== c.after);
+    if (!edits.length) return;
+    if (new Set(edits.map((c) => c.path)).size !== edits.length || edits.some((c) => safeVaultPath(c.path) !== c.path)) throw new Error("Invalid update paths.");
+    lock[vaultWriter] = true;
+    try {
+      const check = async (c, value) => {
+        if (await io.read(c.path) !== value) throw new Error(`${c.path} changed. Review it again.`);
+      };
+      for (const c of edits) await check(c, c.before);
+      await io.backup(edits);
+      await io.checkpoint(0);
+      let count = 0;
+      for (const c of edits) {
+        await check(c, c.before);
+        await io.replace(c);
+        await check(c, c.after);
+        await io.checkpoint(++count);
+      }
+      for (const c of edits) await check(c, c.after);
+    } finally {
+      delete lock[vaultWriter];
+    }
+  }
 
   // kit/index.ts
-  var kitVersion = "1.16.0";
+  var kitVersion = "1.17.0";
   var SCHEMA_PATH = "_System/schema.json";
   var DAILY_TYPE = "scratchpad";
   var LEGACY_FOLDERS = {

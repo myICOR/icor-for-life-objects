@@ -2,6 +2,10 @@
 
 All notable changes to ICOR Objects. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.5.0] - 2026-12-14
+
+- Create and link contacts inside a meeting, continue writing after a task and fold empty details with Esc or the task arrow. Merge checks both notes again before writing and keeps recovery text in the plugin folder. Undo checks for later edits. The shared update guard coordinates reviewed changes across plugins.
+
 ## [2.4.3] - 2026-12-11
 
 - **Merge into… updates your daily notes too** (Tom's decision, 11 Dec 2026). Links in daily notes to the object you merge now point to the one you keep, the same way as everywhere else: `[[Old]]` becomes `[[New|Old]]` and still reads "Old". They are listed in the preview with the other notes, and Undo puts them back as they were. A merge you start is your own change.

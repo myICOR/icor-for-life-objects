@@ -89,8 +89,7 @@ export class Converter {
 		// 2.1.0: the line is written only when it still says what was read before the wait (a name picked from the @ list
 		// meanwhile, or a click, used to be cut: "Priya Raman]]")
 		if (!lineStillSame(original, this.readRange(editor, from, to))) return this.changedMeanwhile(made);
-		// every conversion opens the object in place, and the cursor goes into it; a task is a link with its title
-		// (its file name carries the Planner's id, which nobody should read), opened under its line
+		// Daily and meeting tasks keep the next line available for the conversation. Other objects still open for writing.
 		const task = made.kind === "task";
 		// an open object's link carries its title (a journal entry's file name is its date and a short slug)
 		// a task made of a line with links keeps the line, links and all, and hangs from it as every object does
@@ -101,9 +100,17 @@ export class Converter {
 		// 2.2.0 (5.1): known as this type before the line is written, so it is drawn as the object from the first frame
 		this.plugin.expect(made.path, task ? "planner-item" : typeId);
 		this.drafting = { notePath: made.path, original, sourcePath: file.path }; // its tag is drawn before it is recorded
-		const view = this.apply(editor, from, to, replacement, { line: block.from, ch: replacement.length });
+		const meeting = task && this.plugin.store.typeOf(file) === "meeting";
+		const keepWriting = task && (meeting || (!(editor instanceof NestedEditor) && !!dailyDate(file.path, this.plugin.store.dailyFolder)));
+		// Tagged task embeds open by default. Mark this new destination before the editor draws it.
+		if (keepWriting && titled) this.plugin.setClosed(file.path, made.path, 0, true);
+		const reuseBlank = block.to < editor.lastLine() && editor.getLine(block.to + 1) === "";
+		const insert = keepWriting && !reuseBlank ? replacement + "\n" : replacement;
+		const cursor = keepWriting ? { line: block.from + 1, ch: 0 } : { line: block.from, ch: replacement.length };
+		const view = this.apply(editor, from, to, insert, cursor);
 		this.record(file, made, typeId, original, replacement, replacement, view);
-		this.plugin.enterNew(editor, made.path, !titled);
+		if (keepWriting) this.plugin.releaseKeys(); // drain type-ahead into the next daily line now
+		else this.plugin.enterNew(editor, made.path, !titled);
 		return true;
 	}
 
@@ -216,7 +223,7 @@ export class Converter {
 		if (view) this.fresh.set(c!, { view, depth: undoDepth(view.state) });
 		// a way back by mouse: Undo in the message, for 10 seconds
 		// Undo stays until the next conversion or 30 seconds (longer while the pointer rests on it)
-		toast(`${made.kind === "task" ? "Task" : this.plugin.store.label(typeId)} made: ${short(made.title)}`, { label: "Undo", run: () => void this.undoConversion(c!) }, 30_000);
+		toast(`${made.kind === "task" ? (/^planned_day:\s*['"]?\d{4}-/m.test(made.text) ? "Saved in Planner" : "Saved in My tasks") : this.plugin.store.label(typeId) + " made"}: ${short(made.title)}`, { label: "Undo", run: () => void this.undoConversion(c!) }, 30_000);
 	}
 
 	// The live conversion that made this object, if it is still the last thing done where it was made.

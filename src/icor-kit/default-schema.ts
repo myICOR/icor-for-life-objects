@@ -1,4 +1,4 @@
-/* ICOR kit 1.16.0, copied from icor-for-life-objects/kit by kit/sync.mjs. Do not edit this copy: change kit/ in ICOR Objects, then sync. */
+/* ICOR kit 1.17.0, copied from icor-for-life-objects/kit by kit/sync.mjs. Do not edit this copy: change kit/ in ICOR Objects, then sync. */
 /* The schema the ICOR kit falls back on when a vault has none: _System/schema.json of the ICOR for Life scaffold,
  * copied in kit/scaffold-schema.json. Made by node kit/tools/schema-from-scaffold.mjs <schema.json>; never edit it by
  * hand. What the kit keeps on purpose beside the scaffold's schema (KIT_KEEPS):
