@@ -240,14 +240,8 @@ export function fieldLabel(field: string): string {
 /* ─── @ mentions: create and link objects while you write ─────────────────────────────────────────────── */
 
 export interface MentionTrigger { start: number; query: string }
-/** "…in the call at @organization/my" → { start: index of @, query: "organization/my" }. An @ counts at the start of a
- *  line or after a space or bracket (never inside an e-mail address). One word always opens the list. A name may have
- *  spaces ("@Nadia Br", "@cedar valley med") while the words typed so far still name something: `matches` says whether
- *  any object, type or day does (the suggester hands in its vault). 1.24.3: a name that names nothing yet stays open too
- *  while it still looks like a name being written (letters, spaces, hyphens and apostrophes, up to five words): "@Sara
- *  Kim" offers "New person “Sara Kim”". It closes on a newline, a second @, a link, a double space, a digit or a sixth
- *  word, and on . , ; ! ? : at the end when nothing matches; Esc closes it for that @ (the suggester remembers it).
- *  After `type/` the name may have spaces as before: it is what a new object is called (2026-12-04). */
+/** An @ starts after a boundary, never inside an email. Keep a possible new title open
+ *  even if its first word has no match. Existing objects, days and @type/ have their own rules. */
 export function mentionTrigger(before: string, matches: (query: string) => boolean = () => false): MentionTrigger | null {
   const m = before.match(/(?:^|[\s([{"'])@([^@\n]{0,80})$/u);
   if (!m) return null;
@@ -262,20 +256,18 @@ export function mentionTrigger(before: string, matches: (query: string) => boole
   if (/^[\p{L}\p{N}_-]+\//u.test(query)) return /[,;!?:]$/.test(query) && !matches(query) ? null : hit;
   if (!/^[\p{L}\p{N}_]/u.test(query) || /\s\s/.test(query)) return null;
   if (/[.,;!?:]$/.test(query) && !matches(query)) return null;
-  // 1.24.3: a name being written stays open, whether or not it names anything yet ("@Sara Kim" → New person “Sara Kim”)
-  if (nameBeingWritten(query)) return hit;
+  if (titleBeingWritten(query)) return hit;
   // the words before the last space must still name something; the word being typed may not yet
   const cut = query.lastIndexOf(' ');
   if (cut < 0) return hit;
   return matches(query.slice(0, cut)) ? hit : null;
 }
 
-/** Whether the words after @ still look like a name being written (1.24.3): letters, hyphens and apostrophes, single
- *  spaces between, up to five words, a space after the last one allowed ("Sara Kim", "Mary-Jane O'Neil ", "Ludwig van
- *  Beethoven"). A digit, any other mark, or a sixth word is no name. */
-export function nameBeingWritten(query: string): boolean {
-  if (!/^\p{L}[\p{L}\p{M}'\u2019-]*(?: [\p{L}\p{M}'\u2019-]+)* ?$/u.test(query)) return false;
-  return query.trim().split(' ').length <= 5;
+/** A possible object title, distinct from looksLikeName (which can create a person on Enter).
+ *  Accept a trailing space while the next word is being typed. A double space ends the query.
+ *  Bound new titles to five words as before. Longer matches are handled by the index. */
+export function titleBeingWritten(query: string): boolean {
+  return /^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_'’-]*(?: [\p{L}\p{N}_][\p{L}\p{M}\p{N}_'’-]*){0,4} ?$/u.test(query);
 }
 
 /** A name's words for matching: folded (any case, accents away), split at spaces, dashes, slashes, brackets, quotes and

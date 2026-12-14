@@ -2,6 +2,10 @@
 
 All notable changes to ICOR Objects. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.5.1] - 2026-12-14
+
+- Keep typing after a space in an @ search, including full names and titles with numbers. Choose an existing match or use “New … as…” to create a linked object from the whole title. This also works inside an open inline object.
+
 ## [2.5.0] - 2026-12-14
 
 - Create and link contacts inside a meeting, continue writing after a task and fold empty details with Esc or the task arrow. Merge checks both notes again before writing and keeps recovery text in the plugin folder. Undo checks for later edits. The shared update guard coordinates reviewed changes across plugins.

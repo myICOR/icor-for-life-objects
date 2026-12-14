@@ -1,5 +1,5 @@
 import { firstN, lettersHold, typoNotes } from "../vault-index";
-import { foldName, looksLikeName, mentionName } from "../core";
+import { foldName, looksLikeName, mentionName, titleBeingWritten } from "../core";
 import { createObject } from "../create";
 import { Notice, Platform, Scope, TFile, editorInfoField, editorLivePreviewField, setIcon } from "obsidian";
 import { Annotation, EditorSelection, EditorState, Extension, Facet, Prec, RangeSetBuilder, StateEffect, StateField, Text, Transaction } from "@codemirror/state";
@@ -1885,14 +1885,15 @@ export class PortalEditor {
 				filter: false,
 			};
 		}
-		const at = ctx.matchBefore(/(?:^|\s)@[\p{L}\p{N} ._-]{0,30}$/u);
+		const at = ctx.matchBefore(/(?:^|[\s([{"'])@[\p{L}\p{M}\p{N} ._'’-]{0,80}$/u);
 		if (at) {
 			const start = at.text.indexOf("@");
 			const typed = at.text.slice(start + 1);
-			const q = typed.toLowerCase();
-			const makeContact = this.typeId === "meeting" && looksLikeName(typed) && typed === typed.trim();
-			// names with spaces: every typed word starts a word of the name ("nadia br"), fuzzy after; the list closes
-			// once a finished word matches nothing ("@Mike said hi")
+			if (typed.startsWith(" ") || typed.includes("  ")) return null;
+			const title = typed.trimEnd();
+			const q = title.toLowerCase();
+			const newTitle = titleBeingWritten(typed) && /\p{L}/u.test(title);
+			const makeContact = this.typeId === "meeting" && looksLikeName(typed) && typed === title;
 			// 1.24.0: the names are kept by the vault index (not read from every note per key), and only those whose
 			// letters allow a match are compared
 			// The names that hold every typed letter are compared (word by word, inside, letter by letter); a typo is
@@ -1900,7 +1901,7 @@ export class PortalEditor {
 			const hold = lettersHold(q);
 			const fq = foldName(q);
 			const all = this.plugin.store.nameList().filter((x) => hold(x.mask));
-			if (!makeContact && !mentionOpen(all.map((x) => x.n), q) && !dateMention(at.text.slice(start + 1), this.plugin.baseDate(this.outer))) return null;
+			if (!newTitle && !mentionOpen(all.map((x) => x.n), typed.toLowerCase()) && !dateMention(typed, this.plugin.baseDate(this.outer))) return null;
 			const ranked = all.map(({ n, f, folded }) => ({ n, f, r: matchFolded(folded, fq) })).filter((x) => x.r >= 0);
 			if (ranked.length < 20) {
 				const had = new Set(ranked.map((x) => x.n));
@@ -1929,16 +1930,29 @@ export class PortalEditor {
 				: [];
 			const prefix = ctx.state.sliceDoc(ctx.state.doc.lineAt(at.from).from, at.from + start);
 			const person = this.typeId === "meeting" ? this.plugin.objects.mentions.personBefore(prefix, this.file.path) : null;
-			const create = makeContact && !dateOpt.length && !names.some(([n]) => n.toLowerCase() === q)
+			const canCreate = newTitle && !dateOpt.length && !names.some(([n]) => n.toLowerCase() === q);
+			const create = makeContact && canCreate
 				? (person ? ["company", "person"] : ["person", "company"]).filter(t => this.plugin.store.schema.types[t]).map(type => ({
 					label: `New ${type} “${typed}”`,
 					iioType: type,
 					apply: (view: EditorView, _c: unknown, from: number, to: number) => {
 						this.picked = Date.now();
-						void this.createContact(view, from, to, type, typed, person);
+						void this.createMention(view, from, to, type, title, person);
 					},
 				})) : [];
-			if (!names.length && !dateOpt.length && !create.length) return null;
+			const chooseType = canCreate ? [{
+				label: `New “${title}” as…`,
+				apply: (view: EditorView, _c: unknown, from: number, to: number) => {
+					this.picked = Date.now();
+					const original = view.state.sliceDoc(from, to);
+					this.plugin.objects.mentions.chooseType(title, (type) => {
+						if (this.view !== view || !view.dom.isConnected || view.state.sliceDoc(from, to) !== original) return;
+						view.focus();
+						void this.createMention(view, from, to, type, title, person);
+					});
+				},
+			}] : [];
+			if (!names.length && !dateOpt.length && !canCreate) return null;
 			return {
 				from: at.from + start,
 				options: [...dateOpt, ...names.slice(0, 20).map(([n, f]) => ({
@@ -1955,14 +1969,14 @@ export class PortalEditor {
 						void this.addMention(f);
 						if (person && this.plugin.store.typeOf(f) === "company") this.plugin.objects.mentions.suggestCompany(person, f);
 					},
-				})), ...create],
+				})), ...create, ...chooseType],
 				filter: false,
 			};
 		}
 		return null;
 	}
 
-	private async createContact(view: EditorView, from: number, to: number, type: string, typed: string, person: TFile | null): Promise<void> {
+	private async createMention(view: EditorView, from: number, to: number, type: string, typed: string, person: TFile | null): Promise<void> {
 		const { app, objects } = this.plugin;
 		const original = view.state.sliceDoc(from, to);
 		try {
@@ -1980,7 +1994,7 @@ export class PortalEditor {
 			await this.addMention(f);
 			if (person && type === "company") objects.mentions.suggestCompany(person, f);
 		} catch (error) {
-			new Notice("Could not finish adding the contact. " + String(error));
+			new Notice("Could not finish adding the object. " + String(error));
 		}
 	}
 
