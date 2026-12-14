@@ -346,6 +346,13 @@ export class MentionSuggest extends EditorSuggest<Item> {
     } }, 15000);
   }
 
+  /** Both editors use the same explicit type choice for an unrecognised title. */
+  chooseType(name: string, chosen: (type: string) => void): void {
+    new TypePicker(this.app, this.plugin.store, (type) => {
+      if (type !== 'journal' && this.plugin.store.schema.types[type]) chosen(type);
+    }, `Make “${name}” a…`, (title, done) => this.plugin.askNewType(title, done), ['journal']).enterSays('make it').open();
+  }
+
   selectSuggestion(item: Item, _evt: MouseEvent | KeyboardEvent) {
     const ctx = this.context;
     if (!ctx) return;
@@ -394,11 +401,9 @@ export class MentionSuggest extends EditorSuggest<Item> {
     }
     if (item.kind === 'create') { void make(item.alias, item.name); return; }
     if (item.kind === 'create-ask') {
-      new TypePicker(this.app, this.plugin.store, (type) => {
-        const spec = this.plugin.store.schema.types[type];
-        if (type === 'journal' || !spec) return;
-        void make({ type, label: spec.label }, mentionName(type, item.name));
-      }, `Make “${item.name}” a…`, (name, done) => this.plugin.askNewType(name, done)).enterSays('make it').open();
+      this.chooseType(item.name, (type) => {
+        void make({ type, label: this.plugin.store.label(type) }, mentionName(type, item.name));
+      });
       return;
     }
   }
